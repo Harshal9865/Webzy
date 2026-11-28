@@ -74,16 +74,36 @@ export async function POST(request: NextRequest) {
       ? body.budgetTier
       : '2999-4999';
     const rawBrief = (body.brief || '').trim().slice(0, 1000);
-    const referenceUrl = (body.referenceUrl || '').trim().slice(0, 300);
-    const brief = referenceUrl
-      ? `${rawBrief}\n\nReference Link: ${referenceUrl}`.slice(0, 1350)
+    let safeRefUrl = '';
+    if (typeof body.referenceUrl === 'string' && body.referenceUrl.trim()) {
+      try {
+        const parsedUrl = new URL(body.referenceUrl.trim());
+        if (parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'http:') {
+          safeRefUrl = parsedUrl.toString().slice(0, 300);
+        }
+      } catch {
+        // Ignore non-HTTP(S) reference URLs
+      }
+    }
+    const brief = safeRefUrl
+      ? `${rawBrief}\n\nReference Link: ${safeRefUrl}`.slice(0, 1350)
       : rawBrief;
-    const targetDate =
-      typeof body.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.targetDate)
-        ? body.targetDate
-        : null;
 
-    if (name.length < 2 || !email.includes('@') || rawBrief.length < 15) {
+    let targetDate: string | null = null;
+    if (typeof body.targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.targetDate)) {
+      const [y, m, d] = body.targetDate.split('-').map(Number);
+      const check = new Date(Date.UTC(y, m - 1, d));
+      if (
+        check.getUTCFullYear() === y &&
+        check.getUTCMonth() === m - 1 &&
+        check.getUTCDate() === d
+      ) {
+        targetDate = body.targetDate;
+      }
+    }
+
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+    if (name.length < 2 || !emailValid || rawBrief.length < 15) {
       return NextResponse.json(
         { error: 'Please fill your name, a valid email, and a short brief (at least 15 characters).' },
         { status: 400 },

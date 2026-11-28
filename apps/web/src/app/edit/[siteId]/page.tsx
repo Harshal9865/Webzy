@@ -24,7 +24,7 @@ export default async function EditSitePage({
   const { data: site } = await admin
     .from('sites')
     .select(
-      'id, slug, user_id, content_json, status, created_at, free_edit_until, edit_count, deleted_at, theme_versions(theme_id)',
+      'id, slug, user_id, content_json, addons_json, status, created_at, free_edit_until, edit_count, deleted_at, theme_versions(theme_id)',
     )
     .eq('id', siteId)
     .eq('user_id', session.user.id)
@@ -109,11 +109,24 @@ export default async function EditSitePage({
   }
 
   const rawContent = (site.content_json as Record<string, unknown>) || {};
+  const hasPinAddon =
+    Array.isArray(site.addons_json) &&
+    (site.addons_json.includes('pin') || site.addons_json.includes('secretPin'));
   const hasPinLock =
     typeof rawContent.secretPinHash === 'string' && rawContent.secretPinHash.length >= 32;
   const effectiveFreeEditUntil =
     site.free_edit_until ||
     new Date((!Number.isNaN(createdAtMs) ? createdAtMs : Date.now()) + 48 * 60 * 60 * 1000).toISOString();
+
+  const initialHighlights = Array.isArray(rawContent.highlights)
+    ? rawContent.highlights
+        .slice(0, 4)
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((item) => ({
+          title: typeof item.title === 'string' ? item.title : '',
+          detail: typeof item.detail === 'string' ? item.detail : '',
+        }))
+    : [];
 
   return (
     <EditSiteClient
@@ -124,7 +137,10 @@ export default async function EditSitePage({
         receiverName: typeof rawContent.receiverName === 'string' ? rawContent.receiverName : '',
         senderName: typeof rawContent.senderName === 'string' ? rawContent.senderName : '',
         relation: typeof rawContent.relation === 'string' ? rawContent.relation : '',
+        headline: typeof rawContent.headline === 'string' ? rawContent.headline : '',
         message: typeof rawContent.message === 'string' ? rawContent.message : '',
+        offerTag: typeof rawContent.offerTag === 'string' ? rawContent.offerTag : '',
+        highlights: initialHighlights,
         language: parseLanguageCode(
           typeof rawContent.language === 'string' ? rawContent.language : undefined,
         ),
@@ -135,6 +151,7 @@ export default async function EditSitePage({
           ? (rawContent.weddingData as Record<string, unknown>)
           : undefined
       }
+      hasPinAddon={hasPinAddon}
       initialHasPinLock={hasPinLock}
       signedPhotos={signedPhotos}
       freeEditUntilIso={effectiveFreeEditUntil}

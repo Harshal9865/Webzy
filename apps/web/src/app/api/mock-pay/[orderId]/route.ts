@@ -18,6 +18,14 @@ type MockAction =
   | 'paid_only_for_watchdog_alert'
   | 'wrong_signature';
 
+const QA_ONLY_ACTIONS = new Set<MockAction>([
+  'paid_only_for_watchdog_alert',
+  'wrong_signature',
+  'close_tab_paid',
+  'duplicate_success',
+  'out_of_order_late_fail',
+]);
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ orderId: string }> },
@@ -47,16 +55,39 @@ export async function POST(
     const body = (await request.json().catch(() => ({}))) as { action?: MockAction };
     const action = body.action || 'success';
 
+    if (
+      QA_ONLY_ACTIONS.has(action) &&
+      cfg.appEnv !== 'local' &&
+      session.profile?.role !== 'admin'
+    ) {
+      return NextResponse.json(
+        { error: 'QA simulation actions are restricted to local or admin accounts.' },
+        { status: 403 },
+      );
+    }
+
     const admin = createSupabaseAdminClient();
     const { data: order } = await admin
       .from('orders')
-      .select('id, user_id, provider_order_id, amount_paise')
+      .select('id, user_id, provider_order_id, amount_paise, status')
       .eq('id', orderId)
       .eq('user_id', session.user.id)
       .maybeSingle();
 
     if (!order || !order.provider_order_id) {
       return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    }
+
+    if (
+      order.status === 'published' ||
+      order.status === 'paid' ||
+      order.status === 'refunded' ||
+      order.status === 'cancelled'
+    ) {
+      return NextResponse.json(
+        { error: `Order is already ${order.status} and cannot be re-processed.` },
+        { status: 409 },
+      );
     }
 
     const configuredSecret = process.env.MOCK_WEBHOOK_SECRET?.trim();

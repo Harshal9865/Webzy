@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { WeddingScroll, type WeddingInvitation, type WeddingLanguage } from '@webzy/themes';
 
 interface PublicWeddingViewProps {
@@ -8,6 +8,7 @@ interface PublicWeddingViewProps {
   slug: string;
   guestName?: string | null;
   initialLang?: WeddingLanguage;
+  trackOpenedSlug?: string;
 }
 
 export function PublicWeddingView({
@@ -15,12 +16,15 @@ export function PublicWeddingView({
   slug,
   guestName,
   initialLang,
+  trackOpenedSlug,
 }: PublicWeddingViewProps) {
   const [data, setData] = useState<WeddingInvitation>(() =>
     initialLang ? { ...initialData, language: initialLang } : initialData,
   );
+  const openedSentRef = useRef(false);
 
   useEffect(() => {
+    if (trackOpenedSlug) return;
     try {
       const saved = window.localStorage.getItem(`webzy_wedding_published_${slug}`);
       if (saved) {
@@ -32,7 +36,21 @@ export function PublicWeddingView({
     } catch {
       // Ignore storage read errors and keep initialData
     }
-  }, [slug, initialLang]);
+  }, [slug, initialLang, trackOpenedSlug]);
 
-  return <WeddingScroll data={data} guestName={guestName} />;
+  const handleOpen = useCallback(() => {
+    if (!trackOpenedSlug || openedSentRef.current) return;
+    openedSentRef.current = true;
+    void fetch(`/api/sites/${encodeURIComponent(trackOpenedSlug)}/opened`, {
+      method: 'POST',
+    }).catch(() => {});
+  }, [trackOpenedSlug]);
+
+  return (
+    <WeddingScroll
+      data={data}
+      guestName={guestName}
+      onOpen={trackOpenedSlug ? handleOpen : undefined}
+    />
+  );
 }

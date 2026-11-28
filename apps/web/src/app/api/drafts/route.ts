@@ -231,32 +231,46 @@ export async function POST(request: NextRequest) {
     const language = parseLanguageCode(body.language);
     const rawContent = body.content ?? {};
     const sanitizedContent: Record<string, unknown> = {};
+    const isWedding = theme.occasion === 'wedding';
+    const maxReceiverLen = Math.min(
+      60,
+      Math.max(1, theme.fields.find((f) => f.key === 'receiverName')?.max ?? 40),
+    );
+    const maxSenderLen = Math.min(
+      60,
+      Math.max(1, theme.fields.find((f) => f.key === 'senderName')?.max ?? 40),
+    );
 
     if (typeof rawContent.receiverName === 'string' && rawContent.receiverName.trim()) {
       sanitizedContent.receiverName = assertSafeReadyMadeText(
         'Receiver name',
-        rawContent.receiverName.slice(0, 40),
+        rawContent.receiverName.trim().slice(0, maxReceiverLen),
       );
     }
     if (typeof rawContent.senderName === 'string' && rawContent.senderName.trim()) {
       sanitizedContent.senderName = assertSafeReadyMadeText(
         'Your name',
-        rawContent.senderName.slice(0, 40),
+        rawContent.senderName.trim().slice(0, maxSenderLen),
       );
     }
     if (typeof rawContent.relation === 'string' && rawContent.relation.trim()) {
-      sanitizedContent.relation = rawContent.relation.trim().slice(0, 32);
+      sanitizedContent.relation = assertSafeReadyMadeText(
+        'Relation',
+        rawContent.relation.trim().slice(0, 32),
+        { allowPhone: isWedding },
+      );
     }
     if (typeof rawContent.headline === 'string' && rawContent.headline.trim()) {
       sanitizedContent.headline = assertSafeReadyMadeText(
         'Custom headline',
-        rawContent.headline.slice(0, 90),
+        rawContent.headline.trim().slice(0, 90),
       );
     }
     if (typeof rawContent.message === 'string' && rawContent.message.trim()) {
       sanitizedContent.message = assertSafeReadyMadeText(
         'Message',
-        rawContent.message.slice(0, 320),
+        rawContent.message.trim().slice(0, 320),
+        { allowPhone: isWedding },
       );
     }
     if (
@@ -266,7 +280,7 @@ export async function POST(request: NextRequest) {
     ) {
       sanitizedContent.offerTag = assertSafeReadyMadeText(
         'Offer badge',
-        rawContent.offerTag.slice(0, 120),
+        rawContent.offerTag.trim().slice(0, 120),
       );
     }
     if (Array.isArray(rawContent.highlights)) {

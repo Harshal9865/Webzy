@@ -188,14 +188,17 @@ export function validateCapacityPatchPayload(
   }
 
   if (body.capacityMessage !== undefined) {
-    if (typeof body.capacityMessage !== 'string') {
+    if (body.capacityMessage === null) {
+      patch.capacityMessage = '';
+    } else if (typeof body.capacityMessage !== 'string') {
       return { ok: false, error: 'capacityMessage must be a string.' };
+    } else {
+      const trimmed = body.capacityMessage.trim();
+      if (trimmed.length > 240) {
+        return { ok: false, error: 'capacityMessage must be 240 characters or fewer.' };
+      }
+      patch.capacityMessage = trimmed;
     }
-    const trimmed = body.capacityMessage.trim();
-    if (trimmed.length > 240) {
-      return { ok: false, error: 'capacityMessage must be 240 characters or fewer.' };
-    }
-    patch.capacityMessage = trimmed;
   }
 
   return { ok: true, patch };

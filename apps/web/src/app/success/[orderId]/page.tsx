@@ -30,8 +30,13 @@ export default async function SuccessPage({
     notFound();
   }
 
+  const cfg = getWebzyPublicConfig();
+
   if (order.status !== 'published' && order.status !== 'paid') {
-    redirect(`/mock-pay/${order.id}`);
+    if (cfg.isMockPaymentMode && order.is_test && order.status === 'payment_pending') {
+      redirect(`/mock-pay/${order.id}`);
+    }
+    redirect('/orders');
   }
 
   const { data: site } = await admin
@@ -55,7 +60,6 @@ export default async function SuccessPage({
   const addonsList = Array.isArray(order.addons_json) ? (order.addons_json as string[]) : [];
   const hasPinAddon = addonsList.includes('pin');
 
-  const cfg = getWebzyPublicConfig();
   const slug = site?.slug || order.id.slice(0, 12);
   const liveUrl = `${cfg.webUrl}/s/${slug}`;
 

@@ -258,12 +258,13 @@ export async function POST(request: NextRequest) {
 
     const admin = createSupabaseAdminClient();
 
-    // Check for existing signup in same category
+    // Check for an active signup in same category (allow returning customers whose prior lead is archived/completed)
     const { data: existing } = await admin
       .from('business_waitlist')
       .select('id, status')
       .eq('email', email)
       .eq('category', category)
+      .in('status', ['waitlisted', 'contacted', 'in_progress'])
       .maybeSingle();
 
     if (existing) {
@@ -314,10 +315,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get current total waitlist count to return queue position
+    // Get current active waitlist count to return accurate queue position
     const { count: totalWaitlisted } = await admin
       .from('business_waitlist')
-      .select('id', { count: 'exact', head: true });
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['waitlisted', 'contacted', 'in_progress']);
 
     logEvent('info', 'waitlist.entry_added', {
       id: inserted.id,

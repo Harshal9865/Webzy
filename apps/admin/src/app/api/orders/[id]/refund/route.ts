@@ -76,25 +76,50 @@ export async function POST(
 
     const providerPaymentId = paymentRow?.provider_payment_id || `pay_mock_manual_${order.id.slice(0, 8)}`;
 
-    // Reserve single refund row (protected by DB BEFORE INSERT trigger guard_refund_insert)
-    const { data: refundRow, error: insertErr } = await admin
-      .from('refunds')
-      .insert({
-        order_id: order.id,
-        amount_paise: order.amount_paise,
-        reason,
-        idempotency_key: idempotencyKey,
-        status: 'pending',
-        decided_by: session.user.id,
-      })
-      .select('id')
-      .single();
+    // Reserve single refund row (reclaim failed row on retry, or insert guarded by DB trigger)
+    let refundRow: { id: string } | null = null;
+    if (existingRefund?.status === 'failed') {
+      const { data: reclaimedRefund, error: reclaimErr } = await admin
+        .from('refunds')
+        .update({
+          status: 'pending',
+          reason,
+          decided_by: session.user.id,
+          provider_status: null,
+        })
+        .eq('id', existingRefund.id)
+        .eq('status', 'failed')
+        .select('id')
+        .maybeSingle();
 
-    if (insertErr || !refundRow) {
-      throw new WebzyError('Refund already exists or exceeded order amount.', {
-        code: 'REFUND_CONFLICT',
-        statusCode: 409,
-      });
+      if (reclaimErr || !reclaimedRefund) {
+        throw new WebzyError('Refund retry is already in progress or resolved.', {
+          code: 'REFUND_CONFLICT',
+          statusCode: 409,
+        });
+      }
+      refundRow = reclaimedRefund;
+    } else {
+      const { data: insertedRefund, error: insertErr } = await admin
+        .from('refunds')
+        .insert({
+          order_id: order.id,
+          amount_paise: order.amount_paise,
+          reason,
+          idempotency_key: idempotencyKey,
+          status: 'pending',
+          decided_by: session.user.id,
+        })
+        .select('id')
+        .single();
+
+      if (insertErr || !insertedRefund) {
+        throw new WebzyError('Refund already exists or exceeded order amount.', {
+          code: 'REFUND_CONFLICT',
+          statusCode: 409,
+        });
+      }
+      refundRow = insertedRefund;
     }
 
     const provider = resolvePaymentProviderInstance({

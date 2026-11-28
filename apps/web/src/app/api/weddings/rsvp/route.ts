@@ -1,12 +1,36 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 import { detectScamPatterns, logEvent } from '@webzy/core';
-import { guardMutationRequest } from '../../../../../../../infra/security/requestGuard';
+import { isWeddingTemplateId, WEDDING_MOCKS_BY_SLUG } from '@webzy/themes';
+import {
+  guardMutationRequest,
+  verifyPinUnlockCookie,
+} from '../../../../../../../infra/security/requestGuard';
 import { getSupabaseEnv } from '../../../../../../../infra/supabase/env';
 import { createSupabaseAdminClient } from '../../../../../../../infra/supabase/server';
 
 export const dynamic = 'force-dynamic';
 
 const INDIAN_MOBILE_RE = /^(?:\+?91[\s-]?)?[6-9]\d{9}$/;
+const EXTRA_DEMO_SLUGS = new Set([
+  'demo',
+  'wedding-demo',
+  'emerald',
+  'royal-red',
+  'royal-blue',
+  'temple-gold',
+  'rose-ivory',
+  'christian-ivory',
+]);
+
+function isDemoWeddingSlug(slug: string): boolean {
+  if (!slug) return true;
+  const normalized = slug.toLowerCase();
+  return (
+    EXTRA_DEMO_SLUGS.has(normalized) ||
+    normalized in WEDDING_MOCKS_BY_SLUG ||
+    isWeddingTemplateId(normalized)
+  );
+}
 
 interface RsvpPayload {
   slug?: unknown;
@@ -21,7 +45,7 @@ interface RsvpPayload {
   message?: unknown;
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const guard = await guardMutationRequest(request, {
       bucket: 'wedding_rsvp',
@@ -60,7 +84,7 @@ export async function POST(request: Request) {
     }
 
     const guestName = body.guestName.trim().slice(0, 80);
-    const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase().slice(0, 64) : '';
+    const slug = typeof body.slug === 'string' ? body.slug.trim().slice(0, 64) : '';
     const siteId = typeof body.siteId === 'string' ? body.siteId.trim().slice(0, 64) : '';
     const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
 
@@ -155,10 +179,11 @@ export async function POST(request: Request) {
       }
     }
 
-    const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
 
     const rsvpEntry = {
-      id: `rsvp_${Date.now().toString(36)}`,
+      id: `rsvp_${nowMs.toString(36)}`,
       slug: slug || 'demo',
       guestName,
       ...(cleanPhone ? { phone: cleanPhone } : {}),
@@ -172,62 +197,171 @@ export async function POST(request: Request) {
       submittedAt: nowIso,
     };
 
-    if ((slug || siteId) && getSupabaseEnv().adminConfigured) {
-      try {
-        const admin = createSupabaseAdminClient();
-        const query = admin
-          .from('sites')
-          .select('id, content_json')
-          .is('deleted_at', null);
-        const { data: site } = siteId
-          ? await query.eq('id', siteId).maybeSingle()
-          : await query.eq('slug', slug).maybeSingle();
-
-        if (site) {
-          const { error: rpcErr } = await admin.rpc('append_wedding_rsvp', {
-            p_site_id: site.id,
-            p_entry: rsvpEntry,
-          });
-
-          if (rpcErr) {
-            const existingContent =
-              site.content_json && typeof site.content_json === 'object'
-                ? (site.content_json as Record<string, unknown>)
-                : {};
-            const prevList = Array.isArray(existingContent.rsvpResponses)
-              ? existingContent.rsvpResponses
-              : [];
-            const nextList = [...prevList, rsvpEntry].slice(-500);
-            const { error: updErr } = await admin
-              .from('sites')
-              .update({
-                content_json: {
-                  ...existingContent,
-                  rsvpResponses: nextList,
-                },
-              })
-              .eq('id', site.id);
-
-            if (updErr) {
-              logEvent('warn', 'web.weddings.rsvp_persist_failed', {
-                siteId: site.id,
-                rpcCode: rpcErr.code || 'unknown',
-                dbCode: updErr.code || 'unknown',
-              });
-            }
-          }
-        }
-      } catch (dbErr) {
-        logEvent('warn', 'web.weddings.rsvp_persist_failed', {
-          message: dbErr instanceof Error ? dbErr.message.slice(0, 120) : 'unknown',
-        });
-      }
+    if (!siteId && isDemoWeddingSlug(slug)) {
+      return NextResponse.json({
+        ok: true,
+        rsvp: rsvpEntry,
+      });
     }
 
-    return NextResponse.json({
-      ok: true,
-      rsvp: rsvpEntry,
-    });
+    if (!getSupabaseEnv().adminConfigured) {
+      return NextResponse.json(
+        { ok: false, error: 'RSVP service is temporarily unavailable.' },
+        { status: 503 },
+      );
+    }
+
+    try {
+      const admin = createSupabaseAdminClient();
+      const query = admin
+        .from('sites')
+        .select(
+          'id, slug, status, hidden, expires_at, is_lifetime, reveal_at, content_json, theme_versions(theme_id)',
+        )
+        .is('deleted_at', null);
+      const { data: site, error: siteErr } = siteId
+        ? await query.eq('id', siteId).maybeSingle()
+        : await query.eq('slug', slug).maybeSingle();
+
+      if (siteErr) {
+        logEvent('warn', 'web.weddings.rsvp_lookup_failed', {
+          code: siteErr.code || 'unknown',
+        });
+        return NextResponse.json(
+          { ok: false, error: 'Could not verify invitation right now. Please try again.' },
+          { status: 503 },
+        );
+      }
+
+      if (!site || site.hidden || site.status === 'hidden' || site.status === 'removed') {
+        return NextResponse.json(
+          { ok: false, error: 'Wedding invitation not found.' },
+          { status: 404 },
+        );
+      }
+
+      const isExpired =
+        site.status === 'expired' ||
+        (!site.is_lifetime &&
+          Boolean(site.expires_at) &&
+          Date.parse(String(site.expires_at)) <= nowMs);
+      if (isExpired) {
+        return NextResponse.json(
+          { ok: false, error: 'This wedding invitation has expired.' },
+          { status: 410 },
+        );
+      }
+
+      if (
+        site.status === 'scheduled' &&
+        site.reveal_at &&
+        Date.parse(String(site.reveal_at)) > nowMs
+      ) {
+        return NextResponse.json(
+          { ok: false, error: 'This wedding invitation has not opened yet.' },
+          { status: 403 },
+        );
+      }
+
+      if (site.status !== 'live' && site.status !== 'scheduled') {
+        return NextResponse.json(
+          { ok: false, error: 'This wedding invitation is not accepting RSVPs right now.' },
+          { status: 404 },
+        );
+      }
+
+      const existingContent =
+        site.content_json && typeof site.content_json === 'object'
+          ? (site.content_json as Record<string, unknown>)
+          : {};
+
+      const themeRel = site.theme_versions as
+        | { theme_id?: string }
+        | Array<{ theme_id?: string }>
+        | null;
+      const themeId = Array.isArray(themeRel) ? themeRel[0]?.theme_id : themeRel?.theme_id;
+      const isWeddingSite = themeId
+        ? isWeddingTemplateId(themeId)
+        : Boolean(existingContent.weddingData && typeof existingContent.weddingData === 'object');
+      if (!isWeddingSite) {
+        return NextResponse.json(
+          { ok: false, error: 'This page does not accept wedding RSVPs.' },
+          { status: 400 },
+        );
+      }
+
+      const siteSlug = typeof site.slug === 'string' && site.slug ? site.slug : slug;
+      if (
+        typeof existingContent.secretPinHash === 'string' &&
+        existingContent.secretPinHash.length >= 32
+      ) {
+        const unlockCookie = request.cookies.get(`webzy_unlock_${siteSlug}`)?.value;
+        if (
+          !verifyPinUnlockCookie({
+            token: unlockCookie,
+            slug: siteSlug,
+            expectedHash: existingContent.secretPinHash,
+            nowMs,
+          })
+        ) {
+          return NextResponse.json(
+            { ok: false, error: 'Please unlock this invitation with the PIN first.' },
+            { status: 401 },
+          );
+        }
+      }
+
+      const persistedEntry = {
+        ...rsvpEntry,
+        slug: siteSlug,
+      };
+
+      const { error: rpcErr } = await admin.rpc('append_wedding_rsvp', {
+        p_site_id: site.id,
+        p_entry: persistedEntry,
+      });
+
+      if (rpcErr) {
+        const prevList = Array.isArray(existingContent.rsvpResponses)
+          ? existingContent.rsvpResponses
+          : [];
+        const nextList = [...prevList, persistedEntry].slice(-500);
+        const { error: updErr } = await admin
+          .from('sites')
+          .update({
+            content_json: {
+              ...existingContent,
+              rsvpResponses: nextList,
+            },
+          })
+          .eq('id', site.id);
+
+        if (updErr) {
+          logEvent('warn', 'web.weddings.rsvp_persist_failed', {
+            siteId: site.id,
+            rpcCode: rpcErr.code || 'unknown',
+            dbCode: updErr.code || 'unknown',
+          });
+          return NextResponse.json(
+            { ok: false, error: 'Could not save your RSVP right now. Please try again.' },
+            { status: 500 },
+          );
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        rsvp: persistedEntry,
+      });
+    } catch (dbErr) {
+      logEvent('warn', 'web.weddings.rsvp_persist_failed', {
+        message: dbErr instanceof Error ? dbErr.message.slice(0, 120) : 'unknown',
+      });
+      return NextResponse.json(
+        { ok: false, error: 'Could not save your RSVP right now. Please try again.' },
+        { status: 500 },
+      );
+    }
   } catch {
     return NextResponse.json(
       { ok: false, error: 'Could not process RSVP right now.' },

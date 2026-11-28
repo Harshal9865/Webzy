@@ -37,6 +37,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (file.size > 2 * 1024 * 1024) {
+      throw new WebzyError('Photo is too large (max 2 MB after compression).', {
+        code: 'UPLOAD_TOO_LARGE',
+        statusCode: 413,
+      });
+    }
+
     const admin = createSupabaseAdminClient();
     const tokenHash = crypto.createHash('sha256').update(draftToken).digest('hex');
     const nowIso = new Date().toISOString();
@@ -242,6 +249,7 @@ export async function DELETE(request: NextRequest) {
       .select('id, storage_key')
       .eq('id', assetId)
       .eq('draft_id', draft.id)
+      .is('site_id', null)
       .is('deleted_at', null)
       .maybeSingle();
 
@@ -271,7 +279,8 @@ export async function DELETE(request: NextRequest) {
     const { error: deleteErr } = await admin
       .from('assets')
       .update({ status: 'deleted', deleted_at: new Date().toISOString() })
-      .eq('id', asset.id);
+      .eq('id', asset.id)
+      .is('site_id', null);
 
     if (deleteErr) {
       logEvent('error', 'web.uploads.delete_db_failed', {

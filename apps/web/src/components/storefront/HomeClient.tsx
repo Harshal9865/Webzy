@@ -19,24 +19,30 @@ interface HomeClientProps {
 
 const HERO_COPY_BY_LANG = {
   en: {
-    headline: 'Personal websites you gift as a WhatsApp link.',
-    sub: (minPrice: number) => `Customize in 2 mins · From ₹${minPrice} · No app needed`,
+    headline: 'Mini websites for gifts, shops, portfolios & weddings.',
+    sub: (minPrice: number) => `For life’s little moments · Ready in 2 mins · From ₹${minPrice}`,
+    catalogTitle: 'Pick a theme',
+    catalogSubtitle: 'Gifts, mini shop sites, instant portfolios & weddings — live in 2 mins.',
     desktopPrimary: 'Explore themes',
     desktopSecondary: 'Wedding Suites →',
     browseAll: 'Browse all themes →',
     browseWeddings: 'Explore all wedding suites →',
   },
   hinglish: {
-    headline: 'Personal websites jo aap WhatsApp link se gift karein.',
-    sub: (minPrice: number) => `2 min mein customize · ₹${minPrice} se shuru · No app needed`,
+    headline: 'Gifts, shops, portfolios aur weddings ke liye mini websites.',
+    sub: (minPrice: number) => `Zindagi ke har chhote pal ke liye · 2 min mein · ₹${minPrice} se`,
+    catalogTitle: 'Apni theme chuno',
+    catalogSubtitle: 'Gifts, dukaan, portfolio ya shaadi — 2 minute mein WhatsApp par share karein.',
     desktopPrimary: 'Explore themes',
     desktopSecondary: 'Wedding Suites →',
     browseAll: 'Sabhi themes dekhein →',
     browseWeddings: 'Sabhi wedding suites dekhein →',
   },
   hi: {
-    headline: 'पर्सनल वेबसाइट जिन्हें आप WhatsApp लिंक से गिफ्ट करें।',
-    sub: (minPrice: number) => `2 मिनट में तैयार · ₹${minPrice} से शुरू · कोई ऐप नहीं`,
+    headline: 'गिफ्ट, दुकान, पोर्टफोलियो और शादी की झटपट मिनी वेबसाइट।',
+    sub: (minPrice: number) => `ज़िंदगी के हर खास पल के लिए · 2 मिनट में तैयार · ₹${minPrice} से`,
+    catalogTitle: 'अपनी थीम चुनें',
+    catalogSubtitle: 'गिफ्ट, शादी, दुकान और झटपट पोर्टफोलियो — 2 मिनट में WhatsApp पर शेयर करें।',
     desktopPrimary: 'थीम देखें',
     desktopSecondary: 'विवाह सूट्स →',
     browseAll: 'सभी थीम देखें →',
@@ -282,9 +288,9 @@ export function HomeClient({ themes }: HomeClientProps) {
         <div className="hidden items-end justify-between gap-4 lg:flex">
           <div>
             <h2 className="font-heading text-3xl font-bold tracking-tight text-webzy-ink">
-              {site.home.chooseCelebrationTitle}
+              {heroCopy.catalogTitle}
             </h2>
-            <p className="mt-1 text-sm text-webzy-ink/60">{copy.featuredSubtitle}</p>
+            <p className="mt-1 text-sm text-webzy-ink/60">{heroCopy.catalogSubtitle}</p>
           </div>
           <Link
             href={activeCategory === 'wedding' ? '/weddings' : '/themes'}

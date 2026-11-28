@@ -12,7 +12,18 @@ interface CustomRequestClientProps {
   supportEmail: string;
 }
 
-const VALID_OCCASIONS = new Set(['wedding', 'birthday', 'anniversary', 'family', 'business', 'other']);
+const VALID_OCCASIONS = new Set([
+  'wedding',
+  'birthday',
+  'anniversary',
+  'love',
+  'family',
+  'festival',
+  'travel',
+  'portfolio',
+  'business',
+  'other',
+]);
 const BUDGET_TIERS = [
   { value: '2999-4999', label: '₹2,999 – ₹4,999', sub: 'Single-page custom design' },
   { value: '5000-9999', label: '₹5,000 – ₹9,999', sub: 'Multi-section + custom art' },
@@ -184,10 +195,14 @@ export function CustomRequestClient({
                     className="mt-1 min-h-[44px] w-full rounded-xl border border-webzy-tint bg-white px-3 text-sm text-webzy-ink"
                   >
                     <option value="wedding">Wedding / Engagement</option>
-                    <option value="birthday">Milestone Birthday</option>
+                    <option value="business">Shop / Business Mini Site</option>
+                    <option value="portfolio">Portfolio / Showcase</option>
+                    <option value="birthday">Birthday / Milestone</option>
                     <option value="anniversary">Anniversary</option>
-                    <option value="family">Family Keepsake</option>
-                    <option value="business">Business Launch / Campaign</option>
+                    <option value="love">Love &amp; Proposals</option>
+                    <option value="family">Family &amp; Gratitude</option>
+                    <option value="festival">Festivals &amp; Moments</option>
+                    <option value="travel">Travel Journal</option>
                     <option value="other">Other</option>
                   </select>
                 </div>

@@ -34,11 +34,21 @@ export default async function MockPayPage({
     notFound();
   }
 
-  if (order.status === 'published') {
+  if (order.status === 'published' || order.status === 'paid') {
     redirect(`/success/${order.id}`);
   }
 
-  const breakdown = order.pricing_breakdown as { validityDays?: number } | null | undefined;
+  if (order.status === 'refunded' || order.status === 'cancelled') {
+    redirect('/orders');
+  }
+
+  const breakdown = order.pricing_breakdown as
+    | { validityDays?: number; isLifetime?: boolean }
+    | null
+    | undefined;
+  const isLifetime =
+    breakdown?.isLifetime === true ||
+    (typeof breakdown?.validityDays === 'number' && breakdown.validityDays >= 36500);
   const validityDays =
     breakdown && typeof breakdown.validityDays === 'number' && breakdown.validityDays > 0
       ? breakdown.validityDays
@@ -51,6 +61,7 @@ export default async function MockPayPage({
       amountPaise={order.amount_paise}
       status={order.status}
       validityDays={validityDays}
+      isLifetime={isLifetime}
       showQaControls={process.env.NODE_ENV === 'development'}
     />
   );

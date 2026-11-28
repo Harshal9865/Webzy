@@ -25,6 +25,9 @@ export async function POST(request: NextRequest | Request) {
     if (!session.user) {
       return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 });
     }
+    if (session.profile?.is_banned) {
+      return NextResponse.json({ error: 'Account restricted.' }, { status: 403 });
+    }
 
     const body = (await request.json().catch(() => ({}))) as {
       siteId?: string;
@@ -59,6 +62,40 @@ export async function POST(request: NextRequest | Request) {
 
     if (!site) {
       return NextResponse.json({ error: 'Site not found.' }, { status: 404 });
+    }
+
+    if (
+      action === 'unhide' ||
+      action === 'soft_delete' ||
+      action === 'restore' ||
+      action === 'update_content'
+    ) {
+      const [pendingReportRes, activeTakedownRes] = await Promise.all([
+        admin
+          .from('reports')
+          .select('id')
+          .eq('site_id', site.id)
+          .eq('status', 'pending')
+          .limit(1)
+          .maybeSingle(),
+        admin
+          .from('takedown_requests')
+          .select('id')
+          .eq('site_id', site.id)
+          .in('status', ['pending', 'hidden_site'])
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      if (pendingReportRes.data || activeTakedownRes.data) {
+        return NextResponse.json(
+          {
+            error:
+              'This page is under an active safety or takedown review and cannot be modified right now.',
+          },
+          { status: 403 },
+        );
+      }
     }
 
     const lifecycleState = evaluateSiteDeletionAndRestore({
@@ -256,26 +293,16 @@ export async function POST(request: NextRequest | Request) {
     }
 
     if (action === 'unhide') {
-      const { data: pendingReport } = await admin
-        .from('reports')
-        .select('id')
-        .eq('site_id', site.id)
-        .eq('status', 'pending')
-        .maybeSingle();
-
-      if (pendingReport) {
-        return NextResponse.json(
-          { error: 'This page is paused for a pending safety review and cannot be unhidden yet.' },
-          { status: 403 },
-        );
-      }
-
       const isScheduled = site.reveal_at && Date.parse(site.reveal_at) > Date.now();
       const nextStatus = isScheduled ? 'scheduled' : 'live';
-      await admin
+      const { error: unhideErr } = await admin
         .from('sites')
         .update({ hidden: false, status: nextStatus })
         .eq('id', site.id);
+
+      if (unhideErr) {
+        throw new Error(unhideErr.message);
+      }
 
       logEvent('info', 'web.site.sender_unhidden', { siteId: site.id, userId: session.user.id });
       return NextResponse.json({ ok: true, hidden: false, status: nextStatus });

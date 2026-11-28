@@ -52,8 +52,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    if (password.length < 8 || password.length > 72) {
-      throw new WebzyError('Password must be between 8 and 72 characters.', {
+    if (password.length < 8 || password.length > 72 || !password.trim()) {
+      throw new WebzyError('Password must be between 8 and 72 characters and cannot be blank.', {
         code: 'REGISTER_INVALID_PASSWORD',
         statusCode: 400,
       });

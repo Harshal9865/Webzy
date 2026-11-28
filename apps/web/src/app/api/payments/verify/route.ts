@@ -45,13 +45,20 @@ export async function POST(request: NextRequest) {
     const admin = createSupabaseAdminClient();
     const { data: order } = await admin
       .from('orders')
-      .select('id, user_id, provider_order_id, amount_paise')
+      .select('id, user_id, provider_order_id, amount_paise, status')
       .eq('id', body.orderId)
       .eq('user_id', session.user.id)
       .maybeSingle();
 
     if (!order || order.provider_order_id !== body.providerOrderId) {
       return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    }
+
+    if (order.status === 'refunded' || order.status === 'cancelled') {
+      return NextResponse.json(
+        { error: `Order is already ${order.status} and cannot be verified.` },
+        { status: 409 },
+      );
     }
 
     const provider = resolvePaymentProviderInstance({

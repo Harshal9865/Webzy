@@ -23,30 +23,48 @@ export async function compressImageForMobileUpload(file: File): Promise<File> {
   let bitmap: ImageBitmap | null = null;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const maxEdge = 1280;
-    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-    const targetW = Math.max(1, Math.round(bitmap.width * scale));
-    const targetH = Math.max(1, Math.round(bitmap.height * scale));
-
     const canvas = document.createElement('canvas');
-    canvas.width = targetW;
-    canvas.height = targetH;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Unable to initialize canvas compressor.');
     }
-    ctx.drawImage(bitmap, 0, 0, targetW, targetH);
 
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((b) => resolve(b), 'image/webp', 0.82);
-    });
+    const MAX_TARGET_BYTES = Math.floor(1.9 * 1024 * 1024);
+    const PASSES: Array<{ maxEdge: number; webpQuality: number; jpegQuality: number }> = [
+      { maxEdge: 1280, webpQuality: 0.82, jpegQuality: 0.84 },
+      { maxEdge: 1024, webpQuality: 0.68, jpegQuality: 0.72 },
+      { maxEdge: 800, webpQuality: 0.54, jpegQuality: 0.58 },
+    ];
 
-    const finalBlob =
-      blob && blob.type === 'image/webp'
-        ? blob
-        : await new Promise<Blob | null>((resolve) => {
-            canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.84);
+    let finalBlob: Blob | null = null;
+    for (const pass of PASSES) {
+      const scale = Math.min(1, pass.maxEdge / Math.max(bitmap.width, bitmap.height));
+      const targetW = Math.max(1, Math.round(bitmap.width * scale));
+      const targetH = Math.max(1, Math.round(bitmap.height * scale));
+
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.clearRect(0, 0, targetW, targetH);
+      ctx.drawImage(bitmap, 0, 0, targetW, targetH);
+
+      const webpBlob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((b) => resolve(b), 'image/webp', pass.webpQuality);
+      });
+
+      const candidate =
+        webpBlob && webpBlob.type === 'image/webp'
+          ? webpBlob
+          : await new Promise<Blob | null>((resolve) => {
+            canvas.toBlob((b) => resolve(b), 'image/jpeg', pass.jpegQuality);
           });
+
+      if (candidate) {
+        finalBlob = candidate;
+        if (candidate.size <= MAX_TARGET_BYTES) {
+          break;
+        }
+      }
+    }
 
     if (!finalBlob) {
       throw new Error('Compression failed for this photo.');

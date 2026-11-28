@@ -96,7 +96,7 @@ export async function PATCH(request: NextRequest) {
 
     const { data: site, error: fetchErr } = await guard.admin
       .from('sites')
-      .select('id, slug, status, hidden, expires_at, reveal_at, content_json, draft_id')
+      .select('id, slug, status, hidden, expires_at, reveal_at, is_lifetime, content_json')
       .eq('id', siteId)
       .maybeSingle();
 
@@ -179,23 +179,17 @@ export async function PATCH(request: NextRequest) {
           explicitBride || (coupleParts.length >= 2 ? coupleParts[0].slice(0, 50) : undefined);
         const resolvedGroom =
           explicitGroom || (coupleParts.length >= 2 ? coupleParts[1].slice(0, 50) : undefined);
-        const prevCouple =
-          prevWedding.couple && typeof prevWedding.couple === 'object'
-            ? (prevWedding.couple as Record<string, unknown>)
-            : null;
+        const resolvedCoupleStr =
+          resolvedBride && resolvedGroom
+            ? `${resolvedBride} & ${resolvedGroom}`.slice(0, 120)
+            : typeof prevWedding.couple === 'string'
+              ? prevWedding.couple
+              : undefined;
         updatedWeddingData = {
           ...prevWedding,
           ...(resolvedBride ? { brideName: resolvedBride } : {}),
           ...(resolvedGroom ? { groomName: resolvedGroom } : {}),
-          ...(prevCouple || resolvedBride || resolvedGroom
-            ? {
-                couple: {
-                  ...(prevCouple || {}),
-                  ...(resolvedBride ? { brideName: resolvedBride } : {}),
-                  ...(resolvedGroom ? { groomName: resolvedGroom } : {}),
-                },
-              }
-            : {}),
+          ...(resolvedCoupleStr ? { couple: resolvedCoupleStr } : {}),
           ...(senderName !== undefined ? { brideParents: senderName } : {}),
           ...(message !== undefined ? { personalMessage: message } : {}),
         };

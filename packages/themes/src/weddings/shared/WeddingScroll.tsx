@@ -35,6 +35,8 @@ export interface WeddingScrollProps {
 
 type ChapterId = 'cover' | 'blessings' | 'events' | 'venue' | 'story' | 'rsvp';
 
+const UPI_VPA_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
+
 const DESKTOP_NAV_EXTRA_COPY: Partial<
   Record<
     WeddingLanguage,
@@ -338,12 +340,19 @@ export function WeddingScroll({
   const extraNavCopy = DESKTOP_NAV_EXTRA_COPY[language] ?? DESKTOP_NAV_EXTRA_COPY.en!;
 
   const hasEvents = Boolean(data.events && data.events.length > 0);
-  const hasVenue = Boolean(data.venueHighlight);
+  const hasVenue = Boolean(
+    data.venueHighlight &&
+      (data.venueHighlight.name?.trim() || data.venueHighlight.city?.trim()),
+  );
   const hasStory = Boolean(data.storyText || (data.storyMilestones && data.storyMilestones.length > 0));
   const hasGallery = Boolean(data.gallery && data.gallery.length > 0);
   const hasHospitality = Boolean(data.hospitalityNotes && data.hospitalityNotes.length > 0);
   const hasRsvp = Boolean(data.rsvp?.enabled);
-  const hasShagun = Boolean(data.shagun?.enabled && data.shagun.upiId);
+  const hasShagun = Boolean(
+    data.shagun?.enabled &&
+      typeof data.shagun.upiId === 'string' &&
+      UPI_VPA_RE.test(data.shagun.upiId.trim()),
+  );
 
   const chapters = useMemo(
     () =>

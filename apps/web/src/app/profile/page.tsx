@@ -60,7 +60,7 @@ export default async function ProfilePage() {
         .eq('user_id', session.user.id),
       db
         .from('orders')
-        .select('id, status, sites(id, status, deleted_at, expires_at, is_lifetime)')
+        .select('id, status, sites(id, status, deleted_at, expires_at, is_lifetime)', { count: 'exact' })
         .eq('user_id', session.user.id)
         .in('status', ['paid', 'published'])
         .is('deleted_at', null)
@@ -72,20 +72,20 @@ export default async function ProfilePage() {
         .is('deleted_at', null)
         .gt('expires_at', nowIso)
         .order('updated_at', { ascending: false })
-        .limit(6),
+        .limit(50),
       db
         .from('custom_requests')
         .select('id, occasion, budget_tier, status, target_date, quoted_amount_inr, created_at')
         .eq('user_id', session.user.id)
         .order('created_at', { ascending: false })
-        .limit(6),
+        .limit(30),
       userEmail
         ? db
             .from('business_waitlist')
-            .select('id, category, budget_tier, status, created_at')
-            .ilike('email', userEmail)
+            .select('id, category, quote_amount_inr, status, created_at')
+            .eq('email', userEmail)
             .order('created_at', { ascending: false })
-            .limit(6)
+            .limit(30)
         : Promise.resolve({ data: [] }),
       avatarKey && adminConfigured
         ? createSupabaseAdminClient()
@@ -97,7 +97,7 @@ export default async function ProfilePage() {
     consentCount = consentRes.count ?? 0;
 
     if (Array.isArray(ordersRes.data)) {
-      paidOrdersCount = ordersRes.data.length;
+      paidOrdersCount = typeof ordersRes.count === 'number' ? ordersRes.count : ordersRes.data.length;
       const nowMs = Date.now();
       for (const ord of ordersRes.data) {
         const rel = ord.sites as
@@ -167,15 +167,18 @@ export default async function ProfilePage() {
       const studioItems: ProfileCustomRequestItem[] = waitlistRes.data.map((w) => ({
         id: `studio-${String(w.id)}`,
         occasion: `Studio · ${String(w.category || 'custom')}`,
-        budgetTier: String(w.budget_tier || '1499'),
+        budgetTier:
+          typeof w.quote_amount_inr === 'number' && w.quote_amount_inr > 0
+            ? String(w.quote_amount_inr)
+            : '1499+',
         status: String(w.status || 'new'),
         targetDate: null,
-        quotedAmountInr: null,
+        quotedAmountInr: typeof w.quote_amount_inr === 'number' ? w.quote_amount_inr : null,
         createdAt: String(w.created_at || ''),
       }));
       customRequests = [...customRequests, ...studioItems]
         .sort((a, b) => Date.parse(b.createdAt || '0') - Date.parse(a.createdAt || '0'))
-        .slice(0, 8);
+        .slice(0, 50);
     }
 
     if (avatarRes?.data?.signedUrl) {

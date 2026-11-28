@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { logEvent } from '@webzy/core';
-import { guardMutationRequest } from '../../../../../../../infra/security/requestGuard';
+import { extractClientIp, guardMutationRequest } from '../../../../../../../infra/security/requestGuard';
 import { getAuthSessionState } from '../../../../../../../infra/supabase/auth';
 import { getSupabaseEnv } from '../../../../../../../infra/supabase/env';
 import { createSupabaseAdminClient } from '../../../../../../../infra/supabase/server';
@@ -64,10 +64,13 @@ export async function POST(request: NextRequest | Request) {
       if (!session.user) {
         return NextResponse.json({ error: 'Please sign in first.' }, { status: 401 });
       }
+      if (session.profile?.is_banned) {
+        return NextResponse.json({ error: 'Account restricted.' }, { status: 403 });
+      }
 
       const { data: site } = await admin
         .from('sites')
-        .select('id, user_id, draft_id, content_json')
+        .select('id, user_id, order_id, content_json')
         .eq('id', siteId)
         .eq('user_id', session.user.id)
         .is('deleted_at', null)
@@ -77,11 +80,11 @@ export async function POST(request: NextRequest | Request) {
         return NextResponse.json({ error: 'Site not found or access denied.' }, { status: 404 });
       }
 
-      // Query assets matching site or draft
+      // Query assets attached to this site
       const { data: assets } = await admin
         .from('assets')
         .select('id, storage_key')
-        .or(`site_id.eq.${site.id},draft_id.eq.${site.draft_id}`)
+        .eq('site_id', site.id)
         .is('deleted_at', null);
 
       if (assets && assets.length > 0) {
@@ -94,34 +97,64 @@ export async function POST(request: NextRequest | Request) {
       // Execute storage file deletion
       await removeStorageObjects(admin, storageKeysToDelete, { siteId: site.id });
 
-      // Mark assets as purged in DB
+      // Mark assets as deleted in DB (matches assets.status CHECK constraint)
       const nowIso = new Date().toISOString();
       if (assetIdsToDelete.length > 0) {
-        await admin
+        const { error: assetUpdateErr } = await admin
           .from('assets')
-          .update({ status: 'purged', deleted_at: nowIso })
+          .update({ status: 'deleted', deleted_at: nowIso })
           .in('id', assetIdsToDelete);
+
+        if (assetUpdateErr) {
+          logEvent('error', 'web.uploads.purge_assets_db_failed', {
+            siteId: site.id,
+            dbCode: assetUpdateErr.code || 'unknown',
+          });
+          return NextResponse.json(
+            { error: 'Unable to update purged photo records right now. Please retry.' },
+            { status: 500 },
+          );
+        }
       }
 
       // Sanitize site content_json so photo URLs are removed
       const currentContent = (site.content_json as Record<string, unknown>) || {};
-      const updatedContent = { ...currentContent, photos: [] };
-      await admin
+      const updatedContent: Record<string, unknown> = { ...currentContent, photos: [] };
+      if (
+        currentContent.weddingData &&
+        typeof currentContent.weddingData === 'object' &&
+        !Array.isArray(currentContent.weddingData)
+      ) {
+        updatedContent.weddingData = {
+          ...(currentContent.weddingData as Record<string, unknown>),
+          gallery: [],
+        };
+      }
+      const { error: siteUpdateErr } = await admin
         .from('sites')
         .update({ content_json: updatedContent })
         .eq('id', site.id);
+
+      if (siteUpdateErr) {
+        logEvent('error', 'web.uploads.purge_site_update_failed', {
+          siteId: site.id,
+          dbCode: siteUpdateErr.code || 'unknown',
+        });
+        return NextResponse.json(
+          { error: 'Unable to clear photo references from page. Please retry.' },
+          { status: 500 },
+        );
+      }
 
       // Log DPDP right to erasure in consent_log
       try {
         const { error: consentErr } = await admin.from('consent_log').insert({
           user_id: session.user.id,
-          consent_type: 'dpdp_erasure_photos',
+          order_id: site.order_id ?? null,
+          policy: 'dpdp_erasure_photos',
           version: '1.0',
-          metadata: {
-            site_id: site.id,
-            purged_assets_count: assetIdsToDelete.length,
-            timestamp: nowIso,
-          },
+          ip: extractClientIp(request),
+          user_agent: (request.headers.get('user-agent') || '').slice(0, 255),
         });
         if (consentErr) {
           logEvent('warn', 'web.uploads.purge_consent_log_failed', {
@@ -171,12 +204,16 @@ export async function POST(request: NextRequest | Request) {
             { status: 403 },
           );
         }
+        if (session.profile?.is_banned) {
+          return NextResponse.json({ error: 'Account restricted.' }, { status: 403 });
+        }
       }
 
       const { data: assets } = await admin
         .from('assets')
         .select('id, storage_key')
         .eq('draft_id', draft.id)
+        .is('site_id', null)
         .is('deleted_at', null);
 
       if (assets && assets.length > 0) {
@@ -190,10 +227,22 @@ export async function POST(request: NextRequest | Request) {
 
       const nowIso = new Date().toISOString();
       if (assetIdsToDelete.length > 0) {
-        await admin
+        const { error: assetUpdateErr } = await admin
           .from('assets')
-          .update({ status: 'purged', deleted_at: nowIso })
-          .in('id', assetIdsToDelete);
+          .update({ status: 'deleted', deleted_at: nowIso })
+          .in('id', assetIdsToDelete)
+          .is('site_id', null);
+
+        if (assetUpdateErr) {
+          logEvent('error', 'web.uploads.purge_draft_assets_db_failed', {
+            draftId: draft.id,
+            dbCode: assetUpdateErr.code || 'unknown',
+          });
+          return NextResponse.json(
+            { error: 'Unable to update purged draft photo records right now. Please retry.' },
+            { status: 500 },
+          );
+        }
       }
 
       return NextResponse.json({

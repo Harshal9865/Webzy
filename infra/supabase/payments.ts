@@ -23,13 +23,24 @@ export function getCurrentIndianFiscalYear(now: Date = new Date()): string {
 export function createSupabaseMockStatusStore(admin: SupabaseClient): MockStatusStore {
   return {
     async saveOrder(record) {
-      await admin.from('mock_gateway_orders').upsert({
+      const { error } = await admin.from('mock_gateway_orders').upsert({
         provider_order_id: record.providerOrderId,
         internal_order_id: record.internalOrderId,
         amount_paise: record.amountPaise,
         currency: 'INR',
         status: 'created',
       });
+      if (error) {
+        logEvent('error', 'payments.mock_status_save_failed', {
+          orderId: record.internalOrderId,
+          code: error.code || 'unknown',
+        });
+        throw new WebzyError('Failed to save mock gateway order state.', {
+          code: 'MOCK_ORDER_SAVE_FAILED',
+          statusCode: 500,
+          retryable: true,
+        });
+      }
     },
     async readStatus(providerOrderId) {
       const { data } = await admin
@@ -96,6 +107,10 @@ export async function sendOrderPublishedEmailOnce(
   }
 
   if (!recipientEmail) {
+    await admin
+      .from('orders')
+      .update({ email_sent_at: null })
+      .eq('id', params.orderId);
     return false;
   }
 
@@ -104,23 +119,43 @@ export async function sendOrderPublishedEmailOnce(
   const successUrl = `${cfg.webUrl}/success/${params.orderId}`;
   const invoiceStamp = claimedOrder.is_test ? 'TEST, not a tax invoice' : 'Paid GST-inclusive receipt';
 
-  await sendTransactionalEmail({
-    to: recipientEmail,
-    subject: `Aapka Webzy link ready hai! (${params.invoiceNo})`,
-    idempotencyKey: `order_published_${params.orderId}`,
-    text: [
-      `Namaste ${claimedOrder.buyer_name || 'Dost'},`,
-      '',
-      'Aapki Webzy payment confirm ho gayi hai aur aapka link live hai!',
-      `Share link: ${liveUrl}`,
-      `QR & Edit page: ${successUrl}`,
-      '',
-      `Invoice No: ${params.invoiceNo} (${invoiceStamp})`,
-      `Amount Paid: ${formatPaiseAsInr(claimedOrder.amount_paise)}`,
-      '',
-      `${cfg.business.name} · ${cfg.business.address}`,
-    ].join('\n'),
-  });
+  let res: Awaited<ReturnType<typeof sendTransactionalEmail>>;
+  try {
+    res = await sendTransactionalEmail({
+      to: recipientEmail,
+      subject: `Aapka Webzy link ready hai! (${params.invoiceNo})`,
+      idempotencyKey: `order_published_${params.orderId}`,
+      text: [
+        `Namaste ${claimedOrder.buyer_name || 'Dost'},`,
+        '',
+        'Aapki Webzy payment confirm ho gayi hai aur aapka link live hai!',
+        `Share link: ${liveUrl}`,
+        `QR & Edit page: ${successUrl}`,
+        '',
+        `Invoice No: ${params.invoiceNo} (${invoiceStamp})`,
+        `Amount Paid: ${formatPaiseAsInr(claimedOrder.amount_paise)}`,
+        '',
+        `${cfg.business.name} · ${cfg.business.address}`,
+      ].join('\n'),
+    });
+  } catch (err) {
+    await admin
+      .from('orders')
+      .update({ email_sent_at: null })
+      .eq('id', params.orderId);
+    throw err;
+  }
+
+  if (!res.sent) {
+    await admin
+      .from('orders')
+      .update({ email_sent_at: null })
+      .eq('id', params.orderId);
+    logEvent('warn', 'payments.receipt_email_not_sent', {
+      orderId: params.orderId,
+    });
+    return false;
+  }
 
   await admin.from('audit_log').insert({
     action: 'receipt_email_dispatched',
@@ -287,26 +322,68 @@ export async function processSignedWebhookEvent(params: {
 
   const parsed = provider.parseEvent(params.rawBody, params.eventIdHeader);
 
-  // Dedupe via unique event_id
+  // Dedupe via unique event_id; reclaim failed events atomically so webhook retries can recover
   const { error: insertErr } = await params.admin.from('payment_events').insert({
     provider: provider.name,
     event_id: parsed.eventId,
     type: parsed.eventType,
     raw_body: params.rawBody.slice(0, 16000),
     signature_ok: true,
-    status: 'received',
+    status: 'processing',
   });
 
   if (insertErr) {
     if (insertErr.code === '23505') {
-      logEvent('info', 'payments.webhook_duplicate_ignored', { eventId: parsed.eventId });
-      return { statusCode: 200, valid: true, duplicate: true };
+      const { data: existingEvent } = await params.admin
+        .from('payment_events')
+        .select('status')
+        .eq('event_id', parsed.eventId)
+        .maybeSingle();
+
+      if (
+        !existingEvent ||
+        existingEvent.status === 'processed' ||
+        existingEvent.status === 'processing' ||
+        existingEvent.status === 'received'
+      ) {
+        logEvent('info', 'payments.webhook_duplicate_ignored', {
+          eventId: parsed.eventId,
+          existingStatus: existingEvent?.status ?? 'unknown',
+        });
+        return { statusCode: 200, valid: true, duplicate: true };
+      }
+
+      if (existingEvent.status === 'failed') {
+        const { data: reclaimed } = await params.admin
+          .from('payment_events')
+          .update({ status: 'processing', error: null })
+          .eq('event_id', parsed.eventId)
+          .eq('status', 'failed')
+          .select('event_id')
+          .maybeSingle();
+
+        if (!reclaimed) {
+          logEvent('info', 'payments.webhook_duplicate_ignored', {
+            eventId: parsed.eventId,
+            existingStatus: 'reclaim_raced',
+          });
+          return { statusCode: 200, valid: true, duplicate: true };
+        }
+        logEvent('info', 'payments.webhook_failed_reclaimed', { eventId: parsed.eventId });
+      } else {
+        logEvent('info', 'payments.webhook_duplicate_ignored', {
+          eventId: parsed.eventId,
+          existingStatus: existingEvent.status,
+        });
+        return { statusCode: 200, valid: true, duplicate: true };
+      }
+    } else {
+      throw new WebzyError('Failed to persist webhook event.', {
+        code: 'WEBHOOK_PERSIST_FAILED',
+        statusCode: 500,
+        retryable: true,
+      });
     }
-    throw new WebzyError('Failed to persist webhook event.', {
-      code: 'WEBHOOK_PERSIST_FAILED',
-      statusCode: 500,
-      retryable: true,
-    });
   }
 
   try {
@@ -349,6 +426,22 @@ export async function processSignedWebhookEvent(params: {
           );
         }
       } else if (parsed.eventType === 'payment.captured' || parsed.eventType === 'order.paid') {
+        if (
+          (parsed.currency && parsed.currency !== 'INR') ||
+          !Number.isInteger(parsed.amountPaise) ||
+          (parsed.amountPaise ?? 0) <= 0
+        ) {
+          logEvent('warn', 'payments.webhook_invalid_payment_data', {
+            orderId: orderRow.id,
+            eventId: parsed.eventId,
+            currency: parsed.currency ?? 'missing',
+          });
+          throw new WebzyError('Invalid payment amount or currency in webhook event.', {
+            code: 'WEBHOOK_INVALID_PAYMENT_DATA',
+            statusCode: 400,
+            retryable: false,
+          });
+        }
         await settleOrderAndPublish({
           admin: params.admin,
           orderId: orderRow.id,
@@ -431,24 +524,31 @@ export async function runPaymentWatchdog(
 
   for (const ord of pendingOrders || []) {
     if (!ord.provider_order_id) continue;
-    const statusRes = await provider.fetchPaymentStatus(ord.provider_order_id);
-    if (statusRes.status === 'captured') {
-      await settleOrderAndPublish({
-        admin,
+    try {
+      const statusRes = await provider.fetchPaymentStatus(ord.provider_order_id);
+      if (statusRes.status === 'captured') {
+        await settleOrderAndPublish({
+          admin,
+          orderId: ord.id,
+          providerPaymentId: statusRes.providerPaymentId || `pay_wd_${ord.id}`,
+          eventId: `wd_${ord.id}`,
+          amountPaise: statusRes.amountPaise ?? ord.amount_paise,
+          autoPublish: true,
+        });
+        recoveredCount++;
+      } else if (statusRes.status === 'failed') {
+        await admin
+          .from('orders')
+          .update({ status: 'failed', failed_at: new Date().toISOString() })
+          .eq('id', ord.id)
+          .eq('status', 'payment_pending');
+        failedCount++;
+      }
+    } catch (err) {
+      logEvent('error', 'jobs.watchdog.pending_order_failed', {
         orderId: ord.id,
-        providerPaymentId: statusRes.providerPaymentId || `pay_wd_${ord.id}`,
-        eventId: `wd_${ord.id}`,
-        amountPaise: statusRes.amountPaise ?? ord.amount_paise,
-        autoPublish: true,
+        message: err instanceof Error ? err.message.slice(0, 120) : 'unknown',
       });
-      recoveredCount++;
-    } else if (statusRes.status === 'failed') {
-      await admin
-        .from('orders')
-        .update({ status: 'failed', failed_at: new Date().toISOString() })
-        .eq('id', ord.id)
-        .eq('status', 'payment_pending');
-      failedCount++;
     }
   }
 
@@ -462,37 +562,52 @@ export async function runPaymentWatchdog(
 
   let alertedCount = 0;
   for (const stuck of stuckPaidOrders || []) {
-    if (!stuck.unpublished_alert_sent_at) {
-      await admin
-        .from('orders')
-        .update({ unpublished_alert_sent_at: new Date().toISOString() })
-        .eq('id', stuck.id);
+    try {
+      if (!stuck.unpublished_alert_sent_at) {
+        await admin
+          .from('orders')
+          .update({ unpublished_alert_sent_at: new Date().toISOString() })
+          .eq('id', stuck.id);
 
-      await sendTransactionalEmail({
-        to: cfg.business.supportEmail,
-        subject: `[ALERT] Paid order unpublished >5m (${stuck.id.slice(0, 8)})`,
-        idempotencyKey: `alert_unpublished_${stuck.id}`,
-        text: `Order ${stuck.id} has been in 'paid' status without publishing. Watchdog is attempting recovery.`,
-      });
+        await sendTransactionalEmail({
+          to: cfg.business.supportEmail,
+          subject: `[ALERT] Paid order unpublished >5m (${stuck.id.slice(0, 8)})`,
+          idempotencyKey: `alert_unpublished_${stuck.id}`,
+          text: `Order ${stuck.id} has been in 'paid' status without publishing. Watchdog is attempting recovery.`,
+        });
 
-      await admin.from('audit_log').insert({
-        action: 'alert_paid_unpublished_gt_5m',
-        entity: 'orders',
-        entity_id: stuck.id,
-        meta: { source: 'watchdog' },
+        await admin.from('audit_log').insert({
+          action: 'alert_paid_unpublished_gt_5m',
+          entity: 'orders',
+          entity_id: stuck.id,
+          meta: { source: 'watchdog' },
+        });
+        alertedCount++;
+      }
+
+      const { data: existingPayment } = await admin
+        .from('payments')
+        .select('provider_payment_id')
+        .eq('order_id', stuck.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      // Attempt recovery publish cleanly, reusing existing payment ID when present
+      await settleOrderAndPublish({
+        admin,
+        orderId: stuck.id,
+        providerPaymentId: existingPayment?.provider_payment_id || `pay_wd_repub_${stuck.id}`,
+        eventId: `wd_repub_${stuck.id}`,
+        amountPaise: stuck.amount_paise,
+        autoPublish: true,
       });
-      alertedCount++;
+    } catch (err) {
+      logEvent('error', 'jobs.watchdog.stuck_paid_order_failed', {
+        orderId: stuck.id,
+        message: err instanceof Error ? err.message.slice(0, 120) : 'unknown',
+      });
     }
-
-    // Attempt recovery publish cleanly
-    await settleOrderAndPublish({
-      admin,
-      orderId: stuck.id,
-      providerPaymentId: `pay_wd_repub_${stuck.id}`,
-      eventId: `wd_repub_${stuck.id}`,
-      amountPaise: stuck.amount_paise,
-      autoPublish: true,
-    });
   }
 
   logEvent('info', 'jobs.watchdog.completed', {

@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
     const admin = createSupabaseAdminClient();
     const tokenHashSha = crypto.createHash('sha256').update(draftToken).digest('hex');
 
+    let attachedDraftId: string | null = null;
     const { data: claimedId, error: rpcErr } = await admin.rpc('claim_anonymous_draft', {
       p_token_hash: tokenHashSha,
       p_user_id: user.id,
@@ -56,18 +57,37 @@ export async function POST(request: NextRequest) {
 
     if (rpcErr) {
       const nowIso = new Date().toISOString();
-      await admin
+      const { data: updatedDraft, error: fallbackErr } = await admin
         .from('drafts')
-        .update({ user_id: user.id, updated_at: nowIso })
-        .eq('draft_token', draftToken)
+        .update({ user_id: user.id, claimed_at: nowIso, updated_at: nowIso })
+        .eq('draft_token_hash', tokenHashSha)
         .is('user_id', null)
         .is('deleted_at', null)
-        .gt('expires_at', nowIso);
+        .gt('expires_at', nowIso)
+        .select('id')
+        .maybeSingle();
+
+      if (!fallbackErr && updatedDraft?.id) {
+        attachedDraftId = updatedDraft.id;
+        await admin
+          .from('assets')
+          .update({ user_id: user.id })
+          .eq('draft_id', updatedDraft.id)
+          .is('user_id', null);
+        logEvent('info', 'web.auth.otp_draft_attached_fallback', {
+          userId: user.id,
+          draftId: updatedDraft.id,
+        });
+      }
     } else if (claimedId) {
-      logEvent('info', 'web.auth.otp_draft_attached', { userId: user.id, draftId: claimedId });
+      attachedDraftId = String(claimedId);
+      logEvent('info', 'web.auth.otp_draft_attached', {
+        userId: user.id,
+        draftId: attachedDraftId,
+      });
     }
 
-    const response = NextResponse.json({ ok: true, attached: true });
+    const response = NextResponse.json({ ok: true, attached: Boolean(attachedDraftId) });
     response.cookies.delete('webzy_pending_draft');
     return response;
   } catch (err) {

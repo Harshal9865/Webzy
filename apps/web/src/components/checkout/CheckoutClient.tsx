@@ -36,6 +36,8 @@ interface CheckoutClientProps {
   initialPhone: string;
   payButtonDisabled: boolean;
   defaultValidityDays: number;
+  gstRegistered?: boolean;
+  pinLockEnabled?: boolean;
 }
 
 const CALENDAR_ICON = (
@@ -99,6 +101,8 @@ export function CheckoutClient({
   initialPhone,
   payButtonDisabled,
   defaultValidityDays,
+  gstRegistered = false,
+  pinLockEnabled = true,
 }: CheckoutClientProps) {
   const router = useRouter();
   const { language: siteLang } = useLanguage();
@@ -123,8 +127,11 @@ export function CheckoutClient({
   const [errorMsg, setErrorMsg] = useState('');
 
   const expandedAllowedAddons = useMemo(
-    () => expandThemeAddons(theme.price.addons),
-    [theme.price.addons],
+    () =>
+      expandThemeAddons(theme.price.addons).filter(
+        (id) => pinLockEnabled || id !== 'pin',
+      ),
+    [theme.price.addons, pinLockEnabled],
   );
   const featureAddons = useMemo(
     () => expandedAllowedAddons.filter((id) => !isValidityAddonId(id)),
@@ -1035,27 +1042,33 @@ export function CheckoutClient({
                 </div>
               ) : null}
               <div className="flex justify-between gap-3 border-t border-webzy-tint pt-2.5 text-base font-bold text-webzy-ink">
-                <dt>{site.account.checkoutTotalGst}</dt>
+                <dt>{gstRegistered ? site.account.checkoutTotalGst : 'Total payable'}</dt>
                 <dd className="shrink-0 font-extrabold text-emerald-700 font-tabular">{formatPaiseAsInr(pricing.totalPaise)}</dd>
               </div>
             </dl>
-            {(() => {
-              const totalInr = pricing.totalPaise / 100;
-              const halfGst = Number(((totalInr - totalInr / 1.18) / 2).toFixed(2));
-              const taxable = Number((totalInr - halfGst * 2).toFixed(2));
-              return (
-                <div className="mt-3 rounded-2xl border border-webzy-tint/80 bg-webzy-surface/50 px-3.5 py-2.5 text-[11px] text-webzy-ink/70 font-tabular">
-                  <div className="flex justify-between gap-2">
-                    <span>Taxable Value (SAC 998314):</span>
-                    <span className="shrink-0">₹{taxable.toFixed(2)}</span>
+            {gstRegistered ? (
+              (() => {
+                const totalInr = pricing.totalPaise / 100;
+                const halfGst = Number(((totalInr - totalInr / 1.18) / 2).toFixed(2));
+                const taxable = Number((totalInr - halfGst * 2).toFixed(2));
+                return (
+                  <div className="mt-3 rounded-2xl border border-webzy-tint/80 bg-webzy-surface/50 px-3.5 py-2.5 text-[11px] text-webzy-ink/70 font-tabular">
+                    <div className="flex justify-between gap-2">
+                      <span>Taxable Value (SAC 998314):</span>
+                      <span className="shrink-0">₹{taxable.toFixed(2)}</span>
+                    </div>
+                    <div className="mt-0.5 flex justify-between gap-2">
+                      <span>CGST (9%) + SGST (9%):</span>
+                      <span className="shrink-0">₹{halfGst.toFixed(2)} + ₹{halfGst.toFixed(2)}</span>
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex justify-between gap-2">
-                    <span>CGST (9%) + SGST (9%):</span>
-                    <span className="shrink-0">₹{halfGst.toFixed(2)} + ₹{halfGst.toFixed(2)}</span>
-                  </div>
-                </div>
-              );
-            })()}
+                );
+              })()
+            ) : (
+              <p className="mt-2.5 text-[11px] text-webzy-ink/60">
+                One-time price · Zero recurring charges
+              </p>
+            )}
             <p className="mt-2 text-xs text-webzy-ink/60">
               {pricing.isLifetime
                 ? 'Lifetime Hosting (No Expiry)'

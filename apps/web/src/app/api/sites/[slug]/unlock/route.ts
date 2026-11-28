@@ -45,11 +45,39 @@ export async function POST(
     const admin = createSupabaseAdminClient();
     const { data: site } = await admin
       .from('sites')
-      .select('id, slug, content_json, deleted_at, status')
+      .select('id, slug, content_json, deleted_at, status, hidden, expires_at, is_lifetime, reveal_at')
       .eq('slug', slug)
       .maybeSingle();
 
-    if (!site || site.deleted_at || site.status === 'removed') {
+    if (
+      !site ||
+      site.deleted_at ||
+      site.hidden ||
+      site.status === 'hidden' ||
+      site.status === 'removed'
+    ) {
+      return NextResponse.json({ error: 'Page not found.' }, { status: 404 });
+    }
+
+    const nowMs = Date.now();
+    const isExpired =
+      site.status === 'expired' ||
+      (!site.is_lifetime &&
+        Boolean(site.expires_at) &&
+        Date.parse(String(site.expires_at)) <= nowMs);
+    if (isExpired) {
+      return NextResponse.json({ error: 'This link has expired.' }, { status: 410 });
+    }
+
+    if (
+      site.status === 'scheduled' &&
+      site.reveal_at &&
+      Date.parse(String(site.reveal_at)) > nowMs
+    ) {
+      return NextResponse.json({ error: 'This link is not open yet.' }, { status: 403 });
+    }
+
+    if (site.status !== 'live' && site.status !== 'scheduled') {
       return NextResponse.json({ error: 'Page not found.' }, { status: 404 });
     }
 
@@ -62,7 +90,6 @@ export async function POST(
     }
 
     const ipHash = hashIpForRateLimit(extractClientIp(request));
-    const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
     const { data: attemptRow } = await admin
@@ -153,7 +180,7 @@ export async function POST(
       httpOnly: true,
       sameSite: 'lax',
       secure: process.env.NODE_ENV === 'production',
-      path: `/s/${slug}`,
+      path: '/',
       maxAge: 60 * 60 * 24 * 7,
     });
 

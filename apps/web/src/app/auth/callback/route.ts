@@ -49,8 +49,21 @@ export async function GET(request: NextRequest) {
     }
 
     // Attach anonymous pre-login draft (Section 9)
+    // Prefer explicit `draft` query param in `nextPath` so an older HttpOnly cookie cannot overwrite it.
+    let nextDraftToken = '';
+    try {
+      const parsedNext = new URL(nextPath, 'https://webzy.local');
+      const candidate = parsedNext.searchParams.get('draft')?.trim() || '';
+      if (/^[A-Za-z0-9_-]{24,128}$/.test(candidate)) {
+        nextDraftToken = candidate;
+      }
+    } catch {
+      // Ignore malformed nextPath
+    }
+
     const cookieStore = await cookies();
-    const pendingDraftToken = cookieStore.get('webzy_pending_draft')?.value;
+    const cookieDraftToken = cookieStore.get('webzy_pending_draft')?.value?.trim() || '';
+    const pendingDraftToken = nextDraftToken || cookieDraftToken;
     const { adminConfigured } = getSupabaseEnv();
 
     if (pendingDraftToken && pendingDraftToken.length >= 16 && adminConfigured) {
@@ -69,18 +82,28 @@ export async function GET(request: NextRequest) {
         if (rpcErr) {
           // Fallback if 0003 RPC hasn't been applied yet
           const nowIso = new Date().toISOString();
-          const { error: fallbackErr } = await admin
+          const { data: updatedDraft, error: fallbackErr } = await admin
             .from('drafts')
-            .update({ user_id: data.user.id, updated_at: nowIso })
-            .eq('draft_token', pendingDraftToken)
+            .update({ user_id: data.user.id, claimed_at: nowIso, updated_at: nowIso })
+            .eq('draft_token_hash', tokenHashSha)
             .is('user_id', null)
             .is('deleted_at', null)
-            .gt('expires_at', nowIso);
+            .gt('expires_at', nowIso)
+            .select('id')
+            .maybeSingle();
 
           if (fallbackErr) {
             logEvent('warn', 'web.auth.draft_attach_failed', { code: fallbackErr.code });
-          } else {
-            logEvent('info', 'web.auth.draft_attached_fallback', { userId: data.user.id });
+          } else if (updatedDraft?.id) {
+            await admin
+              .from('assets')
+              .update({ user_id: data.user.id })
+              .eq('draft_id', updatedDraft.id)
+              .is('user_id', null);
+            logEvent('info', 'web.auth.draft_attached_fallback', {
+              userId: data.user.id,
+              draftId: updatedDraft.id,
+            });
           }
         } else if (claimedId) {
           logEvent('info', 'web.auth.draft_attached', { userId: data.user.id, draftId: claimedId });
@@ -94,7 +117,7 @@ export async function GET(request: NextRequest) {
 
     logEvent('info', 'web.auth.login_success', { userId: data.user.id });
     const response = NextResponse.redirect(new URL(nextPath, request.url));
-    if (pendingDraftToken) {
+    if (cookieDraftToken) {
       response.cookies.delete('webzy_pending_draft');
     }
     return response;

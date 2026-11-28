@@ -137,37 +137,52 @@ export async function runLifecycleMaintenance(
   let purgedAssetsCount = 0;
 
   if (expiredDrafts && expiredDrafts.length > 0) {
-    const draftIds = expiredDrafts.map((d) => d.id);
+    const candidateDraftIds = expiredDrafts.map((d) => d.id);
 
-    const { data: orphanAssets } = await admin
-      .from('assets')
-      .select('id, storage_key')
-      .in('draft_id', draftIds)
-      .is('site_id', null)
-      .is('deleted_at', null);
+    const { data: activePendingOrders } = await admin
+      .from('orders')
+      .select('draft_id')
+      .in('draft_id', candidateDraftIds)
+      .eq('status', 'payment_pending');
 
-    if (orphanAssets && orphanAssets.length > 0) {
-      const storageKeys = orphanAssets
-        .map((a) => a.storage_key)
-        .filter((k): k is string => Boolean(k));
+    const protectedDraftIds = new Set(
+      (activePendingOrders || [])
+        .map((o) => o.draft_id as string | null)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const draftIds = candidateDraftIds.filter((id) => !protectedDraftIds.has(id));
 
-      if (storageKeys.length > 0) {
-        await admin.storage.from('webzy-media').remove(storageKeys);
+    if (draftIds.length > 0) {
+      const { data: orphanAssets } = await admin
+        .from('assets')
+        .select('id, storage_key')
+        .in('draft_id', draftIds)
+        .is('site_id', null)
+        .is('deleted_at', null);
+
+      if (orphanAssets && orphanAssets.length > 0) {
+        const storageKeys = orphanAssets
+          .map((a) => a.storage_key)
+          .filter((k): k is string => Boolean(k));
+
+        if (storageKeys.length > 0) {
+          await admin.storage.from('webzy-media').remove(storageKeys);
+        }
+
+        const assetIds = orphanAssets.map((a) => a.id);
+        await admin
+          .from('assets')
+          .update({ deleted_at: nowIso, status: 'deleted' })
+          .in('id', assetIds);
+        purgedAssetsCount += assetIds.length;
       }
 
-      const assetIds = orphanAssets.map((a) => a.id);
       await admin
-        .from('assets')
-        .update({ deleted_at: nowIso, status: 'deleted' })
-        .in('id', assetIds);
-      purgedAssetsCount += assetIds.length;
+        .from('drafts')
+        .update({ deleted_at: nowIso })
+        .in('id', draftIds);
+      cleanedDraftsCount = draftIds.length;
     }
-
-    await admin
-      .from('drafts')
-      .update({ deleted_at: nowIso })
-      .in('id', draftIds);
-    cleanedDraftsCount = draftIds.length;
   }
 
   // 4. Purge soft-deleted sites whose 7-day restore grace period has ended

@@ -113,9 +113,9 @@ function sanitizeWeddingPayload(raw: unknown): Record<string, unknown> {
         const dressCode = cleanText(item.dressCode, 120);
         const palette = Array.isArray(item.eventDressPalette)
           ? item.eventDressPalette
-              .filter((c): c is string => typeof c === 'string' && /^#[0-9A-Fa-f]{3,8}$/.test(c.trim()))
-              .map((c) => c.trim())
-              .slice(0, 6)
+            .filter((c): c is string => typeof c === 'string' && /^#[0-9A-Fa-f]{3,8}$/.test(c.trim()))
+            .map((c) => c.trim())
+            .slice(0, 6)
           : undefined;
         return {
           id: cleanText(item.id, 64) ?? '',
@@ -237,6 +237,16 @@ export async function GET(
       return NextResponse.json({ error: 'Draft not found or expired.' }, { status: 404 });
     }
 
+    if (draft.user_id) {
+      const session = await getAuthSessionState();
+      if (!session.user || session.user.id !== draft.user_id) {
+        return NextResponse.json(
+          { error: 'This draft belongs to a signed-in account. Please sign in as the owner to view it.' },
+          { status: 403 },
+        );
+      }
+    }
+
     const admin = createSupabaseAdminClient();
     const { data: assetRows } = await admin
       .from('assets')
@@ -348,33 +358,50 @@ export async function PATCH(
     const existing = (draft.content_json as Record<string, unknown>) || {};
     const incoming = body.content ?? {};
     const nextContent: Record<string, unknown> = { ...existing };
+    const isWedding = theme.occasion === 'wedding';
+    const maxReceiverLen = Math.min(
+      60,
+      Math.max(1, theme.fields.find((f) => f.key === 'receiverName')?.max ?? 40),
+    );
+    const maxSenderLen = Math.min(
+      60,
+      Math.max(1, theme.fields.find((f) => f.key === 'senderName')?.max ?? 40),
+    );
 
     if (typeof incoming.receiverName === 'string') {
-      nextContent.receiverName = incoming.receiverName.trim()
-        ? assertSafeReadyMadeText('Receiver name', incoming.receiverName.slice(0, 40))
+      const trimmed = incoming.receiverName.trim();
+      nextContent.receiverName = trimmed
+        ? assertSafeReadyMadeText('Receiver name', trimmed.slice(0, maxReceiverLen))
         : '';
     }
     if (typeof incoming.senderName === 'string') {
-      nextContent.senderName = incoming.senderName.trim()
-        ? assertSafeReadyMadeText('Your name', incoming.senderName.slice(0, 40))
+      const trimmed = incoming.senderName.trim();
+      nextContent.senderName = trimmed
+        ? assertSafeReadyMadeText('Your name', trimmed.slice(0, maxSenderLen))
         : '';
     }
     if (typeof incoming.relation === 'string') {
-      nextContent.relation = incoming.relation.trim().slice(0, 32);
+      const trimmed = incoming.relation.trim();
+      nextContent.relation = trimmed
+        ? assertSafeReadyMadeText('Relation', trimmed.slice(0, 32), { allowPhone: isWedding })
+        : '';
     }
     if (typeof incoming.headline === 'string') {
-      nextContent.headline = incoming.headline.trim()
-        ? assertSafeReadyMadeText('Custom headline', incoming.headline.slice(0, 90))
+      const trimmed = incoming.headline.trim();
+      nextContent.headline = trimmed
+        ? assertSafeReadyMadeText('Custom headline', trimmed.slice(0, 90))
         : '';
     }
     if (typeof incoming.message === 'string') {
-      nextContent.message = incoming.message.trim()
-        ? assertSafeReadyMadeText('Message', incoming.message.slice(0, 320))
+      const trimmed = incoming.message.trim();
+      nextContent.message = trimmed
+        ? assertSafeReadyMadeText('Message', trimmed.slice(0, 320), { allowPhone: isWedding })
         : '';
     }
     if (theme.occasion === 'business' && typeof incoming.offerTag === 'string') {
-      nextContent.offerTag = incoming.offerTag.trim()
-        ? assertSafeReadyMadeText('Offer badge', incoming.offerTag.slice(0, 120))
+      const trimmed = incoming.offerTag.trim();
+      nextContent.offerTag = trimmed
+        ? assertSafeReadyMadeText('Offer badge', trimmed.slice(0, 120))
         : '';
     }
     if (Array.isArray(incoming.highlights)) {
@@ -471,6 +498,87 @@ export async function PATCH(
     });
     return NextResponse.json(
       { error: 'Unable to save draft right now. Please retry.', retryable: true },
+      { status: 500 },
+    );
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ token: string }> },
+) {
+  try {
+    const guard = await guardMutationRequest(request, {
+      bucket: 'draft_delete',
+      maxHits: 60,
+      windowSeconds: 3600,
+    });
+    if (guard) return guard;
+
+    if (!getSupabaseEnv().adminConfigured) {
+      return NextResponse.json({ error: 'Supabase not configured.' }, { status: 503 });
+    }
+
+    const { token } = await params;
+    const draft = await findActiveDraft(token);
+    if (!draft) {
+      return NextResponse.json({ error: 'Draft not found or already deleted.' }, { status: 404 });
+    }
+
+    if (draft.user_id) {
+      const session = await getAuthSessionState();
+      if (!session.user || session.user.id !== draft.user_id) {
+        return NextResponse.json(
+          { error: 'Please sign in as the draft owner to delete it.' },
+          { status: 403 },
+        );
+      }
+    }
+
+    const admin = createSupabaseAdminClient();
+    const nowIso = new Date().toISOString();
+
+    // Soft-delete the draft and any unattached draft-only photos
+    const { data: draftAssets } = await admin
+      .from('assets')
+      .select('id, storage_key')
+      .eq('draft_id', draft.id)
+      .is('site_id', null)
+      .is('deleted_at', null);
+
+    const storageKeys = (draftAssets || [])
+      .map((a) => a.storage_key)
+      .filter((k): k is string => Boolean(k));
+    if (storageKeys.length > 0) {
+      await admin.storage.from('webzy-media').remove(storageKeys).catch(() => { });
+      await admin
+        .from('assets')
+        .update({ status: 'deleted', deleted_at: nowIso })
+        .eq('draft_id', draft.id)
+        .is('site_id', null);
+    }
+
+    const { error: delErr } = await admin
+      .from('drafts')
+      .update({ deleted_at: nowIso })
+      .eq('id', draft.id);
+
+    if (delErr) {
+      logEvent('error', 'web.drafts.delete_failed', { dbCode: delErr.code || 'unknown' });
+      return NextResponse.json(
+        { error: 'Unable to delete draft right now. Please retry.' },
+        { status: 500 },
+      );
+    }
+
+    logEvent('info', 'web.drafts.deleted', { draftId: draft.id });
+    return NextResponse.json({ ok: true, draftId: draft.id });
+  } catch (err) {
+    logEvent('error', 'web.drafts.delete_exception', {
+      message: err instanceof Error ? err.message.slice(0, 120) : 'unknown',
+    });
+    return NextResponse.json(
+      { error: 'Unable to delete draft right now. Please retry.' },
       { status: 500 },
     );
   }

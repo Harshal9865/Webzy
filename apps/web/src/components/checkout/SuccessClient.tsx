@@ -104,16 +104,21 @@ export function SuccessClient({
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <div className="rounded-2xl border border-webzy-ink/[0.09] bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-xs font-semibold text-emerald-700">
-          Published
+        <p
+          className={`text-xs font-semibold ${
+            isProvisioning ? 'text-amber-700' : 'text-emerald-700'
+          }`}
+        >
+          {isProvisioning ? 'Payment Confirmed' : 'Published'}
         </p>
 
         <h1 className="mt-2 font-heading text-3xl font-bold text-webzy-ink sm:text-4xl">
-          Your Webzy is live!
+          {isProvisioning ? 'Finalizing your Webzy...' : 'Your Webzy is live!'}
         </h1>
         <p className="mt-2 text-sm text-webzy-ink/80">
-          We also sent the link and receipt to your email. Whoever you share this link with can
-          open it directly without logging in:
+          {isProvisioning
+            ? 'Your payment is confirmed and your Webzy is being finalized. We will email your link and receipt as soon as publishing finishes.'
+            : 'We also sent the link and receipt to your email. Whoever you share this link with can open it directly without logging in:'}
         </p>
 
         {isProvisioning ? (
@@ -340,9 +345,11 @@ export function SuccessClient({
             Amount paid: <strong>{formatPaiseAsInr(amountPaise)}</strong> (GST-inclusive) · Issuer:{' '}
             {businessName}, {businessAddress}
           </p>
-          <p className="mt-1 text-webzy-ink/60">
-            Live page path: <code>/s/{siteSlug}</code>
-          </p>
+          {!isProvisioning ? (
+            <p className="mt-1 text-webzy-ink/60">
+              Live page path: <code>/s/{siteSlug}</code>
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-6 flex flex-wrap gap-3">

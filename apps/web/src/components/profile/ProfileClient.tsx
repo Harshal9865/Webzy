@@ -107,6 +107,64 @@ export function ProfileClient({
   const [profileError, setProfileError] = useState<string | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
 
+  // Scalable Saved Drafts & Studio Requests state (compact default + search + discard)
+  const [draftItems, setDraftItems] = useState<ProfileSavedDraftItem[]>(savedDrafts);
+  const [showAllDrafts, setShowAllDrafts] = useState(false);
+  const [draftSearch, setDraftSearch] = useState('');
+  const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
+  const [draftActionError, setDraftActionError] = useState<string | null>(null);
+
+  const [showAllRequests, setShowAllRequests] = useState(false);
+  const [requestSearch, setRequestSearch] = useState('');
+
+  async function handleDiscardDraft(draft: ProfileSavedDraftItem) {
+    setDraftActionError(null);
+    setDeletingDraftId(draft.id);
+    try {
+      const res = await fetch(`/api/drafts/${encodeURIComponent(draft.draftToken)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok && res.status !== 404) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || 'Could not remove draft.');
+      }
+      setDraftItems((prev) => prev.filter((item) => item.id !== draft.id));
+    } catch (err) {
+      setDraftActionError(err instanceof Error ? err.message : 'Unable to delete draft right now.');
+    } finally {
+      setDeletingDraftId(null);
+    }
+  }
+
+  const filteredDrafts = draftSearch.trim()
+    ? draftItems.filter((d) => {
+        const q = draftSearch.trim().toLowerCase();
+        return (
+          formatThemeLabel(d.themeId).toLowerCase().includes(q) ||
+          (d.receiverName || '').toLowerCase().includes(q)
+        );
+      })
+    : draftItems;
+  const visibleDrafts =
+    showAllDrafts || draftSearch.trim().length > 0
+      ? filteredDrafts
+      : filteredDrafts.slice(0, 3);
+
+  const filteredRequests = requestSearch.trim()
+    ? customRequests.filter((r) => {
+        const q = requestSearch.trim().toLowerCase();
+        return (
+          r.occasion.toLowerCase().includes(q) ||
+          r.status.toLowerCase().includes(q) ||
+          r.budgetTier.toLowerCase().includes(q)
+        );
+      })
+    : customRequests;
+  const visibleRequests =
+    showAllRequests || requestSearch.trim().length > 0
+      ? filteredRequests
+      : filteredRequests.slice(0, 3);
+
   // Profile Avatar Photo Upload State
   const [avatarUrl, setAvatarUrl] = useState<string | null>(initialAvatarUrl);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
@@ -426,7 +484,7 @@ export function ProfileClient({
         >
           <p className="text-[11px] font-semibold text-webzy-ink/60">Saved Drafts</p>
           <p className="mt-0.5 font-heading text-xl font-bold text-webzy-ink font-tabular">
-            {savedDrafts.length}
+            {draftItems.length}
           </p>
         </a>
         <a
@@ -633,9 +691,16 @@ export function ProfileClient({
           <section id="saved-drafts" className="card-physical rounded-3xl p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="font-heading text-lg font-bold text-webzy-ink">
-                  Saved Drafts
-                </h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-heading text-lg font-bold text-webzy-ink">
+                    Saved Drafts
+                  </h2>
+                  {draftItems.length > 0 ? (
+                    <span className="rounded-full bg-webzy-surface px-2 py-0.5 font-mono text-[11px] font-bold text-webzy-ink/70 font-tabular">
+                      {draftItems.length}
+                    </span>
+                  ) : null}
+                </div>
                 <p className="mt-0.5 text-xs text-webzy-ink/65">
                   Pick up where you left off before your draft expires.
                 </p>
@@ -648,49 +713,103 @@ export function ProfileClient({
               </Link>
             </div>
 
-            {savedDrafts.length === 0 ? (
+            {draftItems.length > 5 ? (
+              <div className="mt-3">
+                <input
+                  type="search"
+                  value={draftSearch}
+                  onChange={(e) => setDraftSearch(e.target.value)}
+                  placeholder="Search drafts by theme or name..."
+                  aria-label="Search saved drafts"
+                  className="min-h-[40px] w-full rounded-xl border border-webzy-tint bg-white px-3.5 text-xs text-webzy-ink outline-none focus:border-webzy-primary"
+                />
+              </div>
+            ) : null}
+
+            {draftActionError ? (
+              <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                {draftActionError}
+              </p>
+            ) : null}
+
+            {draftItems.length === 0 ? (
               <div className="mt-4 rounded-2xl border border-dashed border-webzy-tint bg-webzy-surface/40 p-4 text-center text-xs text-webzy-ink/65">
                 No unfinished drafts right now. Start personalizing any theme in minutes.
               </div>
-            ) : (
-              <div className="mt-4 space-y-2.5">
-                {savedDrafts.map((draft) => {
-                  const editHref = draft.themeId.startsWith('wedding-')
-                    ? `/weddings/${draft.themeId}/customize?draft=${encodeURIComponent(draft.draftToken)}`
-                    : `/create/${draft.themeId}?draft=${encodeURIComponent(draft.draftToken)}`;
-                  const checkoutHref = `/checkout?draft=${encodeURIComponent(draft.draftToken)}`;
-                  return (
-                    <div
-                      key={draft.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-webzy-tint bg-white p-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-webzy-ink">
-                          {formatThemeLabel(draft.themeId)}
-                          {draft.receiverName ? ` · For ${draft.receiverName}` : ''}
-                        </p>
-                        <p suppressHydrationWarning className="text-[11px] text-webzy-ink/55">
-                          Saved {formatDateIst(draft.updatedAt)}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Link
-                          href={editHref}
-                          className="inline-flex h-8 items-center rounded-full border border-webzy-tint px-3 text-[11px] font-bold text-webzy-ink hover:border-webzy-primary/50"
-                        >
-                          Resume
-                        </Link>
-                        <Link
-                          href={checkoutHref}
-                          className="inline-flex h-8 items-center rounded-full bg-webzy-primary px-3 text-[11px] font-bold text-white hover:opacity-95"
-                        >
-                          Checkout →
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
+            ) : visibleDrafts.length === 0 ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-webzy-tint bg-webzy-surface/40 p-4 text-center text-xs text-webzy-ink/65">
+                No drafts match &ldquo;{draftSearch}&rdquo;.
               </div>
+            ) : (
+              <>
+                <div
+                  className={`mt-4 space-y-2.5 ${
+                    showAllDrafts || draftSearch.trim().length > 0
+                      ? 'max-h-[380px] overflow-y-auto pr-1'
+                      : ''
+                  }`}
+                >
+                  {visibleDrafts.map((draft) => {
+                    const editHref = draft.themeId.startsWith('wedding-')
+                      ? `/weddings/${draft.themeId}/customize?draft=${encodeURIComponent(draft.draftToken)}`
+                      : `/create/${draft.themeId}?draft=${encodeURIComponent(draft.draftToken)}`;
+                    const checkoutHref = `/checkout?draft=${encodeURIComponent(draft.draftToken)}`;
+                    const isDeleting = deletingDraftId === draft.id;
+                    return (
+                      <div
+                        key={draft.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-webzy-tint bg-white p-3"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-xs font-bold text-webzy-ink">
+                            {formatThemeLabel(draft.themeId)}
+                            {draft.receiverName ? ` · For ${draft.receiverName}` : ''}
+                          </p>
+                          <p suppressHydrationWarning className="text-[11px] text-webzy-ink/55">
+                            Saved {formatDateIst(draft.updatedAt)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={editHref}
+                            className="inline-flex h-8 items-center rounded-full border border-webzy-tint px-3 text-[11px] font-bold text-webzy-ink hover:border-webzy-primary/50"
+                          >
+                            Resume
+                          </Link>
+                          <Link
+                            href={checkoutHref}
+                            className="inline-flex h-8 items-center rounded-full bg-webzy-primary px-3 text-[11px] font-bold text-white hover:opacity-95"
+                          >
+                            Checkout →
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => void handleDiscardDraft(draft)}
+                            aria-label={`Delete draft for ${draft.receiverName || formatThemeLabel(draft.themeId)}`}
+                            title="Discard draft"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-webzy-tint text-xs font-bold text-webzy-ink/50 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                          >
+                            {isDeleting ? '…' : '×'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {filteredDrafts.length > 3 && !draftSearch.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDrafts((prev) => !prev)}
+                    className="mt-3 flex min-h-[38px] w-full items-center justify-center rounded-xl border border-webzy-tint bg-webzy-surface/50 text-xs font-bold text-webzy-ink/80 transition hover:border-webzy-primary/40 hover:text-webzy-primary"
+                  >
+                    {showAllDrafts
+                      ? 'Show fewer drafts'
+                      : `Show all ${filteredDrafts.length} drafts (${filteredDrafts.length - 3} more)`}
+                  </button>
+                ) : null}
+              </>
             )}
           </section>
 
@@ -698,9 +817,16 @@ export function ProfileClient({
           <section id="studio-requests" className="card-physical rounded-3xl p-5 sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="font-heading text-lg font-bold text-webzy-ink">
-                  Custom Studio Requests
-                </h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="font-heading text-lg font-bold text-webzy-ink">
+                    Custom Studio Requests
+                  </h2>
+                  {customRequests.length > 0 ? (
+                    <span className="rounded-full bg-webzy-surface px-2 py-0.5 font-mono text-[11px] font-bold text-webzy-ink/70 font-tabular">
+                      {customRequests.length}
+                    </span>
+                  ) : null}
+                </div>
                 <p className="mt-0.5 text-xs text-webzy-ink/65">
                   Track your bespoke wedding &amp; custom-made website commissions.
                 </p>
@@ -713,39 +839,76 @@ export function ProfileClient({
               </Link>
             </div>
 
+            {customRequests.length > 5 ? (
+              <div className="mt-3">
+                <input
+                  type="search"
+                  value={requestSearch}
+                  onChange={(e) => setRequestSearch(e.target.value)}
+                  placeholder="Search requests by type or status..."
+                  aria-label="Search custom studio requests"
+                  className="min-h-[40px] w-full rounded-xl border border-webzy-tint bg-white px-3.5 text-xs text-webzy-ink outline-none focus:border-webzy-primary"
+                />
+              </div>
+            ) : null}
+
             {customRequests.length === 0 ? (
               <div className="mt-4 rounded-2xl border border-dashed border-webzy-tint bg-webzy-surface/40 p-4 text-center text-xs text-webzy-ink/65">
                 No custom studio requests yet. Need a 1-of-1 bespoke build? Visit Custom Made.
               </div>
-            ) : (
-              <div className="mt-4 space-y-2.5">
-                {customRequests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-webzy-tint bg-white p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold capitalize text-webzy-ink">
-                        {req.occasion} Commission · ₹{req.budgetTier}
-                      </p>
-                      <p suppressHydrationWarning className="text-[11px] text-webzy-ink/55">
-                        Submitted {formatDateIst(req.createdAt)}
-                        {req.targetDate ? ` · Event: ${req.targetDate}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {req.quotedAmountInr ? (
-                        <span className="font-mono text-xs font-bold text-emerald-700">
-                          ₹{req.quotedAmountInr.toLocaleString('en-IN')}
-                        </span>
-                      ) : null}
-                      <span className="rounded-full bg-webzy-surface px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-webzy-primary">
-                        {req.status}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+            ) : visibleRequests.length === 0 ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-webzy-tint bg-webzy-surface/40 p-4 text-center text-xs text-webzy-ink/65">
+                No requests match &ldquo;{requestSearch}&rdquo;.
               </div>
+            ) : (
+              <>
+                <div
+                  className={`mt-4 space-y-2.5 ${
+                    showAllRequests || requestSearch.trim().length > 0
+                      ? 'max-h-[380px] overflow-y-auto pr-1'
+                      : ''
+                  }`}
+                >
+                  {visibleRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-webzy-tint bg-white p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold capitalize text-webzy-ink">
+                          {req.occasion} Commission · ₹{req.budgetTier}
+                        </p>
+                        <p suppressHydrationWarning className="text-[11px] text-webzy-ink/55">
+                          Submitted {formatDateIst(req.createdAt)}
+                          {req.targetDate ? ` · Event: ${req.targetDate}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {req.quotedAmountInr ? (
+                          <span className="font-mono text-xs font-bold text-emerald-700">
+                            ₹{req.quotedAmountInr.toLocaleString('en-IN')}
+                          </span>
+                        ) : null}
+                        <span className="rounded-full bg-webzy-surface px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-webzy-primary">
+                          {req.status}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {filteredRequests.length > 3 && !requestSearch.trim() ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllRequests((prev) => !prev)}
+                    className="mt-3 flex min-h-[38px] w-full items-center justify-center rounded-xl border border-webzy-tint bg-webzy-surface/50 text-xs font-bold text-webzy-ink/80 transition hover:border-webzy-primary/40 hover:text-webzy-primary"
+                  >
+                    {showAllRequests
+                      ? 'Show fewer requests'
+                      : `Show all ${filteredRequests.length} requests (${filteredRequests.length - 3} more)`}
+                  </button>
+                ) : null}
+              </>
             )}
           </section>
         </div>

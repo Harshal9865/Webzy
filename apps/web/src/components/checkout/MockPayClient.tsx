@@ -11,6 +11,7 @@ interface MockPayClientProps {
   amountPaise: number;
   status: string;
   validityDays?: number;
+  isLifetime?: boolean;
   showQaControls?: boolean;
 }
 
@@ -70,6 +71,7 @@ export function MockPayClient({
   amountPaise,
   status,
   validityDays = 7,
+  isLifetime = false,
   showQaControls = false,
 }: MockPayClientProps) {
   const router = useRouter();
@@ -202,7 +204,11 @@ export function MockPayClient({
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-bold tracking-tight">Webzy Digital</p>
                   <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white/90">
-                    {validityDays >= 90 ? '3 Months' : `${validityDays} Days Live`}
+                    {isLifetime || validityDays >= 36500
+                      ? 'Lifetime Hosting'
+                      : validityDays >= 90
+                        ? '3 Months'
+                        : `${validityDays} Days Live`}
                   </span>
                 </div>
                 <p className="mt-0.5 text-[11px] text-white/70">

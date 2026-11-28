@@ -6,7 +6,7 @@ import { requireVerifiedAdmin } from '../../../../lib/requireAdmin';
 
 function normalizeSlug(raw: string): string {
   const trimmed = raw.trim();
-  const match = trimmed.match(/\/s\/([A-Za-z0-9_-]{6,64})/);
+  const match = trimmed.match(/\/(?:i|s)\/([A-Za-z0-9_-]{6,64})/);
   if (match?.[1]) return match[1];
   return trimmed;
 }
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const { data: site } = await guard.admin
       .from('sites')
       .select(
-        'id, slug, user_id, status, hidden, reveal_at, expires_at, views_count, content_json, created_at',
+        'id, slug, user_id, status, hidden, reveal_at, expires_at, is_lifetime, views_count, content_json, created_at',
       )
       .eq('slug', slug)
       .is('deleted_at', null)
@@ -62,10 +62,14 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Unable to pause site right now.' }, { status: 500 });
       }
     } else if (body.action === 'restore') {
-      const isScheduled = site.reveal_at && Date.parse(site.reveal_at) > Date.now();
+      const nowMs = Date.now();
+      const isExpired =
+        !site.is_lifetime && Boolean(site.expires_at && Date.parse(site.expires_at) <= nowMs);
+      const isScheduled = Boolean(site.reveal_at && Date.parse(site.reveal_at) > nowMs);
+      const restoredStatus = isExpired ? 'expired' : isScheduled ? 'scheduled' : 'live';
       const { error } = await guard.admin
         .from('sites')
-        .update({ hidden: false, status: isScheduled ? 'scheduled' : 'live' })
+        .update({ hidden: false, status: restoredStatus })
         .eq('id', site.id);
       if (error) {
         reportServerError(error, {
@@ -132,7 +136,7 @@ export async function POST(request: Request) {
     const { data: refreshed } = await guard.admin
       .from('sites')
       .select(
-        'id, slug, user_id, status, hidden, reveal_at, expires_at, views_count, content_json, created_at',
+        'id, slug, user_id, status, hidden, reveal_at, expires_at, is_lifetime, views_count, content_json, created_at',
       )
       .eq('id', site.id)
       .single();

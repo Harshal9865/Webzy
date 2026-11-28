@@ -13,6 +13,12 @@ interface VenueCardProps {
   compact?: boolean;
 }
 
+function getSafeHttpUrl(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
 export function VenueCard({
   venue,
   language = 'en',
@@ -20,11 +26,14 @@ export function VenueCard({
   compact = false,
 }: VenueCardProps) {
   const [copiedVenue, setCopiedVenue] = useState(false);
-  if (!venue) return null;
+  if (!venue || (!venue.name?.trim() && !venue.city?.trim())) return null;
+
+  const safeMapUrl = getSafeHttpUrl(venue.mapUrl);
 
   async function handleCopyVenue() {
     if (!venue) return;
-    const text = `${venue.name}, ${venue.city}`;
+    const text = [venue.name?.trim(), venue.city?.trim()].filter(Boolean).join(', ');
+    if (!text) return;
     await navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedVenue(true);
     setTimeout(() => setCopiedVenue(false), 2000);
@@ -291,27 +300,29 @@ export function VenueCard({
                 compact ? 'order-7' : 'order-7 md:order-none md:mt-8'
               }`}
             >
-              <a
-                href={venue.mapUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={ctaStyle}
-                className={`btn-spring group inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-full px-6 py-2.5 font-royal-serif text-xs font-bold uppercase tracking-[0.18em] transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5E3B3] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent ${ctaTextColor} ${
-                  compact ? '' : 'md:px-8 md:text-[12.5px]'
-                }`}
-              >
-                <span>{copy.venue.openGoogleMaps}</span>
-                <svg
-                  className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  aria-hidden="true"
+              {safeMapUrl ? (
+                <a
+                  href={safeMapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={ctaStyle}
+                  className={`btn-spring group inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-full px-6 py-2.5 font-royal-serif text-xs font-bold uppercase tracking-[0.18em] transition hover:brightness-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F5E3B3] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent ${ctaTextColor} ${
+                    compact ? '' : 'md:px-8 md:text-[12.5px]'
+                  }`}
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6l6 6-6 6" />
-                </svg>
-              </a>
+                  <span>{copy.venue.openGoogleMaps}</span>
+                  <svg
+                    className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6l6 6-6 6" />
+                  </svg>
+                </a>
+              ) : null}
 
               <button
                 type="button"

@@ -67,6 +67,7 @@ export function ReceiverClient({
   const [reportError, setReportError] = useState('');
 
   const openedSentRef = useRef(false);
+  const retryCountRef = useRef(0);
   const clientOffsetMsRef = useRef<number>(Date.now() - serverNowMs);
   const revealMs = useMemo(() => (revealAtIso ? Date.parse(revealAtIso) : 0), [revealAtIso]);
   const [remainingMs, setRemainingMs] = useState<number>(() =>
@@ -75,21 +76,106 @@ export function ReceiverClient({
 
   useEffect(() => {
     setViewState(state);
+    if (state !== 'scheduled') {
+      retryCountRef.current = 0;
+    }
   }, [state]);
 
   useEffect(() => {
+    retryCountRef.current = 0;
+  }, [revealAtIso]);
+
+  useEffect(() => {
+    clientOffsetMsRef.current = Date.now() - serverNowMs;
+    if (revealMs > 0) {
+      setRemainingMs(Math.max(0, revealMs - serverNowMs));
+    }
+  }, [serverNowMs, revealMs]);
+
+  useEffect(() => {
     if (viewState !== 'scheduled' || !revealMs) return;
-    const interval = window.setInterval(() => {
+
+    let stopped = false;
+    let tickInterval: number | null = null;
+    let bufferTimer: number | null = null;
+    let retryTimer: number | null = null;
+
+    const clearRetryTimers = () => {
+      if (bufferTimer !== null) {
+        window.clearTimeout(bufferTimer);
+        bufferTimer = null;
+      }
+      if (retryTimer !== null) {
+        window.clearInterval(retryTimer);
+        retryTimer = null;
+      }
+    };
+
+    const startRefreshRetries = () => {
+      if (stopped || bufferTimer !== null || retryTimer !== null) return;
+      if (retryCountRef.current >= 5) return;
+
+      const triggerOnce = () => {
+        if (stopped) return;
+        if (retryCountRef.current >= 5) {
+          clearRetryTimers();
+          return;
+        }
+        retryCountRef.current += 1;
+        router.refresh();
+      };
+
+      bufferTimer = window.setTimeout(() => {
+        bufferTimer = null;
+        triggerOnce();
+        if (!stopped && retryCountRef.current < 5) {
+          retryTimer = window.setInterval(triggerOnce, 2000);
+        }
+      }, 1000);
+    };
+
+    const updateTick = () => {
       const approxServerNow = Date.now() - clientOffsetMsRef.current;
       const diff = Math.max(0, revealMs - approxServerNow);
       setRemainingMs(diff);
       if (diff <= 0) {
-        window.clearInterval(interval);
+        startRefreshRetries();
+        return true;
+      }
+      return false;
+    };
+
+    if (!updateTick()) {
+      tickInterval = window.setInterval(() => {
+        if (updateTick() && tickInterval !== null) {
+          window.clearInterval(tickInterval);
+          tickInterval = null;
+        }
+      }, 1000);
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') return;
+      const approxServerNow = Date.now() - clientOffsetMsRef.current;
+      const diff = Math.max(0, revealMs - approxServerNow);
+      setRemainingMs(diff);
+      if (diff <= 0) {
+        retryCountRef.current = 0;
         router.refresh();
       }
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [viewState, revealMs, router]);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      stopped = true;
+      if (tickInterval !== null) {
+        window.clearInterval(tickInterval);
+      }
+      clearRetryTimers();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [viewState, revealMs, serverNowMs, router]);
 
   function handleOpened() {
     setHasOpenedGift(true);
@@ -216,7 +302,10 @@ export function ReceiverClient({
           <button
             suppressHydrationWarning
             type="button"
-            onClick={() => router.refresh()}
+            onClick={() => {
+              retryCountRef.current = 0;
+              router.refresh();
+            }}
             className="mt-5 inline-flex min-h-[44px] items-center rounded-full border border-webzy-tint bg-white px-5 text-xs font-bold text-webzy-ink hover:border-webzy-primary"
           >
             Refresh status

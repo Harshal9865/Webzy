@@ -44,7 +44,7 @@ export async function GET() {
         admin
           .from('sites')
           .select(
-            'id, slug, user_id, order_id, draft_id, status, hidden, views_count, reveal_at, expires_at, content_json, created_at, updated_at, deleted_at',
+            'id, slug, user_id, order_id, status, hidden, views_count, reveal_at, expires_at, is_lifetime, content_json, created_at, updated_at, deleted_at',
           )
           .limit(2000),
         admin

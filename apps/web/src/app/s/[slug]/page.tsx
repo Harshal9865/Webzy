@@ -7,7 +7,6 @@ import {
   getWeddingMockByTemplateId,
   isWeddingTemplateId,
   parseWeddingLanguage,
-  WeddingScroll,
   type WeddingInvitation,
 } from '@webzy/themes';
 import { verifyPinUnlockCookie } from '../../../../../../infra/security/requestGuard';
@@ -15,8 +14,21 @@ import { getSupabaseEnv } from '../../../../../../infra/supabase/env';
 import { createSupabaseAdminClient } from '../../../../../../infra/supabase/server';
 import { PinGateClient } from '../../../components/receiver/PinGateClient';
 import { ReceiverClient, type ReceiverPageState } from '../../../components/receiver/ReceiverClient';
+import { PublicWeddingView } from '../../../components/weddings/PublicWeddingView';
 
 export const dynamic = 'force-dynamic';
+
+const CONTROL_AND_BIDI_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+
+function parseGuestName(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw
+    .replace(CONTROL_AND_BIDI_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  return cleaned || null;
+}
 
 // Non-spoiler OG metadata (Section 18): never expose recipient name, message, or photos.
 export async function generateMetadata(): Promise<Metadata> {
@@ -116,11 +128,30 @@ export default async function ReceiverSitePage({
     return <ReceiverClient slug={slug} state="unavailable" serverNowMs={serverNowMs} />;
   }
 
+  const rawContent = (site.content_json as Record<string, unknown>) || {};
+
+  // Enforce Secret PIN Lock add-on if configured on this published site
+  if (typeof rawContent.secretPinHash === 'string' && rawContent.secretPinHash.length >= 32) {
+    const cookieStore = await cookies();
+    const unlockCookie = cookieStore.get(`webzy_unlock_${slug}`)?.value;
+    if (
+      !verifyPinUnlockCookie({
+        token: unlockCookie,
+        slug,
+        expectedHash: rawContent.secretPinHash,
+        nowMs: serverNowMs,
+      })
+    ) {
+      return <PinGateClient slug={slug} />;
+    }
+  }
+
   // Generate fresh 15-minute signed URLs for uploaded photos from private storage
   const { data: assets } = await admin
     .from('assets')
     .select('id, storage_key')
     .eq('site_id', site.id)
+    .eq('status', 'ready')
     .is('deleted_at', null)
     .order('created_at', { ascending: true })
     .limit(6);
@@ -150,24 +181,6 @@ export default async function ReceiverSitePage({
     }
   }
 
-  const rawContent = (site.content_json as Record<string, unknown>) || {};
-
-  // Enforce Secret PIN Lock add-on if configured on this published site
-  if (typeof rawContent.secretPinHash === 'string' && rawContent.secretPinHash.length >= 32) {
-    const cookieStore = await cookies();
-    const unlockCookie = cookieStore.get(`webzy_unlock_${slug}`)?.value;
-    if (
-      !verifyPinUnlockCookie({
-        token: unlockCookie,
-        slug,
-        expectedHash: rawContent.secretPinHash,
-        nowMs: serverNowMs,
-      })
-    ) {
-      return <PinGateClient slug={slug} />;
-    }
-  }
-
   // Render full royal WeddingScroll natively when a paid wedding invitation is opened at /s/[slug]
   if (theme.occasion === 'wedding') {
     const fallbackWedding = getWeddingMockByTemplateId(theme.id);
@@ -175,32 +188,32 @@ export default async function ReceiverSitePage({
       rawContent.weddingData && typeof rawContent.weddingData === 'object'
         ? (rawContent.weddingData as Partial<WeddingInvitation>)
         : {};
+    const initialLang = parseWeddingLanguage(lang) ?? undefined;
     const mergedWedding: WeddingInvitation = {
       ...fallbackWedding,
       ...savedWedding,
       slug,
       templateId: isWeddingTemplateId(theme.id) ? theme.id : fallbackWedding.templateId,
-      language:
-        parseWeddingLanguage(lang) ?? savedWedding.language ?? fallbackWedding.language,
+      language: initialLang ?? savedWedding.language ?? fallbackWedding.language,
       gallery:
         signedPhotos.length > 0
           ? signedPhotos
-          : savedWedding.gallery && savedWedding.gallery.length > 0
+          : Array.isArray(savedWedding.gallery)
             ? savedWedding.gallery
             : fallbackWedding.gallery,
     };
 
-    let guestName: string | null = null;
-    if (to) {
-      const plusCleaned = to.trim().replace(/\+/g, ' ');
-      try {
-        guestName = decodeURIComponent(plusCleaned).trim().slice(0, 60) || null;
-      } catch {
-        guestName = plusCleaned.slice(0, 60) || null;
-      }
-    }
+    const guestName = parseGuestName(to);
 
-    return <WeddingScroll data={mergedWedding} guestName={guestName} />;
+    return (
+      <PublicWeddingView
+        initialData={mergedWedding}
+        slug={slug}
+        guestName={guestName}
+        initialLang={initialLang}
+        trackOpenedSlug={slug}
+      />
+    );
   }
 
   const language = parseLanguageCode(typeof rawContent.language === 'string' ? rawContent.language : undefined);

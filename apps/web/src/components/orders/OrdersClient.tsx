@@ -1058,11 +1058,21 @@ export function OrdersClient({ orders, webUrl, userEmail }: OrdersClientProps) {
                         {!isSoftDeleted && !isRefunded && !isFailed ? (
                           <div className="pt-3 sm:pl-28">
                             <div className="flex max-w-md items-center text-[11px] font-semibold">
-                              <div className="flex shrink-0 items-center gap-1.5 text-emerald-700">
-                                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">
-                                  ✓
+                              <div
+                                className={`flex shrink-0 items-center gap-1.5 ${
+                                  isPaid ? 'text-emerald-700' : 'text-amber-700'
+                                }`}
+                              >
+                                <span
+                                  className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] ${
+                                    isPaid
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'border-2 border-amber-500 bg-amber-50'
+                                  }`}
+                                >
+                                  {isPaid ? '✓' : ''}
                                 </span>
-                                <span>Paid</span>
+                                <span>{isPaid ? 'Paid' : 'Pending'}</span>
                               </div>
                               <div
                                 className={`mx-2 h-0.5 flex-1 rounded-full ${
@@ -1136,7 +1146,7 @@ export function OrdersClient({ orders, webUrl, userEmail }: OrdersClientProps) {
                             </a>
                           ) : null}
 
-                          {liveHref ? (
+                          {liveHref && isLive ? (
                             <div className="grid grid-cols-2 gap-2">
                               <button
                                 type="button"
@@ -1190,7 +1200,7 @@ export function OrdersClient({ orders, webUrl, userEmail }: OrdersClientProps) {
                     </div>
 
                     {/* Clean Order Footer Utility Links */}
-                    {ord.siteSlug && !isSoftDeleted ? (
+                    {ord.siteSlug && isLive && !isSoftDeleted ? (
                       <div className="mt-3.5 sm:mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 sm:pt-3 text-xs text-slate-500">
                         <span className="font-mono text-xs text-slate-600">
                           Link: <strong className="text-slate-800">/s/{ord.siteSlug}</strong>

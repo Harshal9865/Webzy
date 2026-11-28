@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import { logEvent } from '@webzy/core';
+import {
+  extractClientIp,
+  guardMutationRequest,
+} from '../../../../../../../../infra/security/requestGuard';
 import { getSupabaseEnv } from '../../../../../../../../infra/supabase/env';
-import { consumeRateLimit, hashIpForRateLimit } from '../../../../../../../../infra/supabase/rateLimit';
 import { createSupabaseAdminClient } from '../../../../../../../../infra/supabase/server';
 
 const ALLOWED_REASONS = [
@@ -19,6 +22,13 @@ export async function POST(
   context: { params: Promise<{ slug: string }> },
 ) {
   try {
+    const guard = await guardMutationRequest(request, {
+      bucket: 'site_report',
+      maxHits: 5,
+      windowSeconds: 600,
+    });
+    if (guard) return guard;
+
     if (!getSupabaseEnv().adminConfigured) {
       return NextResponse.json({ error: 'Service unavailable.' }, { status: 503 });
     }
@@ -28,16 +38,6 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid link.' }, { status: 400 });
     }
 
-    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1';
-    const rl = await consumeRateLimit({
-      key: `site-report:${slug}:${hashIpForRateLimit(ip)}`,
-      maxHits: 5,
-      windowSeconds: 600,
-    });
-    if (!rl.allowed) {
-      return NextResponse.json({ error: 'Too many report requests.' }, { status: 429 });
-    }
-
     const body = (await request.json().catch(() => ({}))) as { reason?: string };
     const rawReason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 120) : '';
     const reason = rawReason || ALLOWED_REASONS[0];
@@ -45,14 +45,33 @@ export async function POST(
     const admin = createSupabaseAdminClient();
     const { data: site } = await admin
       .from('sites')
-      .select('id, status, hidden, deleted_at')
+      .select('id, status, hidden, deleted_at, expires_at, is_lifetime, reveal_at')
       .eq('slug', slug)
       .maybeSingle();
 
-    if (!site || site.deleted_at) {
+    if (!site || site.deleted_at || site.status === 'removed') {
       return NextResponse.json({ error: 'Page not found.' }, { status: 404 });
     }
 
+    const nowMs = Date.now();
+    const isExpired =
+      site.status === 'expired' ||
+      (!site.is_lifetime &&
+        Boolean(site.expires_at) &&
+        Date.parse(String(site.expires_at)) <= nowMs);
+    if (isExpired) {
+      return NextResponse.json({ error: 'This page has already expired.' }, { status: 410 });
+    }
+
+    if (
+      site.status === 'scheduled' &&
+      site.reveal_at &&
+      Date.parse(String(site.reveal_at)) > nowMs
+    ) {
+      return NextResponse.json({ error: 'This page is not live yet.' }, { status: 403 });
+    }
+
+    const ip = extractClientIp(request);
     const ua = request.headers.get('user-agent') || 'unknown';
     const salt =
       process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||

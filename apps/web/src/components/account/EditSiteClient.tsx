@@ -17,6 +17,11 @@ import {
 } from '@webzy/themes';
 import { AdaptivePreviewStage } from '../shell/AdaptivePreviewStage';
 
+interface EditHighlightItem {
+  title: string;
+  detail: string;
+}
+
 interface EditSiteClientProps {
   siteId: string;
   slug: string;
@@ -25,15 +30,45 @@ interface EditSiteClientProps {
     receiverName?: string;
     senderName?: string;
     relation?: string;
+    headline?: string;
     message?: string;
+    offerTag?: string;
+    highlights?: EditHighlightItem[];
     language?: LanguageCode;
     whatsappPhone?: string;
   };
   initialWeddingData?: Record<string, unknown>;
+  hasPinAddon?: boolean;
   initialHasPinLock?: boolean;
   signedPhotos: string[];
   freeEditUntilIso: string;
   editCount: number;
+}
+
+function toIstDatetimeLocal(raw: string | undefined): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
+    return trimmed.slice(0, 16);
+  }
+  const ms = Date.parse(trimmed);
+  if (Number.isNaN(ms)) return trimmed.slice(0, 16);
+  const ist = new Date(ms + 330 * 60 * 1000);
+  return ist.toISOString().slice(0, 16);
+}
+
+function buildInitialHighlights(raw: EditHighlightItem[] | undefined): EditHighlightItem[] {
+  const slots: EditHighlightItem[] = Array.from({ length: 4 }, () => ({ title: '', detail: '' }));
+  if (Array.isArray(raw)) {
+    raw.slice(0, 4).forEach((item, idx) => {
+      slots[idx] = {
+        title: typeof item?.title === 'string' ? item.title : '',
+        detail: typeof item?.detail === 'string' ? item.detail : '',
+      };
+    });
+  }
+  return slots;
 }
 
 export function EditSiteClient({
@@ -42,6 +77,7 @@ export function EditSiteClient({
   theme,
   initialContent,
   initialWeddingData,
+  hasPinAddon = false,
   initialHasPinLock = false,
   signedPhotos,
   freeEditUntilIso,
@@ -49,6 +85,8 @@ export function EditSiteClient({
 }: EditSiteClientProps) {
   const router = useRouter();
   const isWedding = theme.occasion === 'wedding';
+  const allowsWhatsapp =
+    theme.occasion === 'business' || theme.fields.some((f) => f.key === 'whatsappPhone');
   const fallbackWedding = useMemo(
     () => (isWedding ? getWeddingMockByTemplateId(theme.id) : null),
     [isWedding, theme.id],
@@ -64,8 +102,17 @@ export function EditSiteClient({
 
   const [receiverName, setReceiverName] = useState(initialContent.receiverName || '');
   const [senderName, setSenderName] = useState(initialContent.senderName || '');
-  const [relation, setRelation] = useState(initialContent.relation || '');
-  const [message, setMessage] = useState(initialContent.message || '');
+  const [relation, setRelation] = useState(
+    initialContent.relation || (isWedding ? savedWedding.familyBlessingLine || '' : ''),
+  );
+  const [headline, setHeadline] = useState(initialContent.headline || '');
+  const [message, setMessage] = useState(
+    initialContent.message || (isWedding ? savedWedding.personalMessage || '' : ''),
+  );
+  const [offerTag, setOfferTag] = useState(initialContent.offerTag || '');
+  const [highlights, setHighlights] = useState<EditHighlightItem[]>(() =>
+    buildInitialHighlights(initialContent.highlights),
+  );
   const [language, setLanguage] = useState<LanguageCode>(initialContent.language || 'en');
   const [whatsappPhone, setWhatsappPhone] = useState(initialContent.whatsappPhone || '');
 
@@ -91,9 +138,12 @@ export function EditSiteClient({
   const [rsvpWhatsappNumber, setRsvpWhatsappNumber] = useState(
     savedWedding.rsvp?.whatsappNumber || fallbackWedding?.rsvp.whatsappNumber || '',
   );
-  const [shagunUpiId, setShagunUpiId] = useState(
-    savedWedding.shagun?.upiId || fallbackWedding?.shagun?.upiId || '',
-  );
+  const [shagunUpiId, setShagunUpiId] = useState(() => {
+    if (savedWedding.shagun !== undefined) {
+      return savedWedding.shagun.enabled === false ? '' : savedWedding.shagun.upiId || '';
+    }
+    return fallbackWedding?.shagun?.upiId || '';
+  });
   const [events, setEvents] = useState<WeddingEventItem[]>(() =>
     Array.isArray(savedWedding.events) && savedWedding.events.length > 0
       ? savedWedding.events
@@ -114,25 +164,54 @@ export function EditSiteClient({
     : receiverName;
   const effectiveSenderName = isWedding ? brideParents : senderName;
 
-  const scamCheck = useMemo(
-    () =>
-      detectScamPatterns(`${effectiveReceiverName} ${effectiveSenderName} ${message}`, {
+  const scamCheck = useMemo(() => {
+    const highlightsText = highlights
+      .map((card) => `${card.title} ${card.detail}`)
+      .join(' ')
+      .trim();
+    return detectScamPatterns(
+      `${effectiveReceiverName} ${effectiveSenderName} ${relation} ${headline} ${offerTag} ${message} ${highlightsText}`,
+      {
         allowPhone: isWedding,
-      }),
-    [effectiveReceiverName, effectiveSenderName, message, isWedding],
-  );
+      },
+    );
+  }, [
+    effectiveReceiverName,
+    effectiveSenderName,
+    relation,
+    headline,
+    offerTag,
+    message,
+    highlights,
+    isWedding,
+  ]);
 
   const previewPayload = useMemo(
     () =>
       buildThemePayloadFromDraft(theme, {
-        receiverName: effectiveReceiverName || 'Priya',
+        receiverName: effectiveReceiverName || 'Guest',
         senderName: effectiveSenderName || 'You',
         relation,
+        headline,
         message: message || 'Your updated message preview appears here.',
-        whatsappPhone,
+        offerTag: theme.occasion === 'business' ? offerTag : undefined,
+        highlights,
+        whatsappPhone: allowsWhatsapp ? whatsappPhone : '',
         photos: signedPhotos,
       }),
-    [theme, effectiveReceiverName, effectiveSenderName, relation, message, whatsappPhone, signedPhotos],
+    [
+      theme,
+      effectiveReceiverName,
+      effectiveSenderName,
+      relation,
+      headline,
+      message,
+      offerTag,
+      highlights,
+      allowsWhatsapp,
+      whatsappPhone,
+      signedPhotos,
+    ],
   );
 
   const weddingPreviewData = useMemo<WeddingInvitation | null>(() => {
@@ -173,12 +252,16 @@ export function EditSiteClient({
               savedWedding.shagun?.beneficiaryName ||
               `${brideName.trim() || fallbackWedding.brideName} & ${groomName.trim() || fallbackWedding.groomName}`,
           }
-        : savedWedding.shagun ?? fallbackWedding.shagun,
+        : {
+            enabled: false,
+            upiId: '',
+            beneficiaryName: savedWedding.shagun?.beneficiaryName || '',
+          },
       events,
       gallery:
         signedPhotos.length > 0
           ? signedPhotos
-          : savedWedding.gallery && savedWedding.gallery.length > 0
+          : Array.isArray(savedWedding.gallery)
             ? savedWedding.gallery
             : fallbackWedding.gallery,
     };
@@ -211,6 +294,12 @@ export function EditSiteClient({
     });
   }
 
+  function updateHighlight(index: number, field: 'title' | 'detail', value: string) {
+    setHighlights((prev) =>
+      prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item)),
+    );
+  }
+
   const freeUntilText = new Intl.DateTimeFormat('en-IN', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -224,8 +313,9 @@ export function EditSiteClient({
       return;
     }
 
+    const effectivePinAction = hasPinAddon ? pinAction : 'keep';
     const cleanPin = newSecretPin.replace(/\D/g, '').slice(0, 4);
-    if (pinAction === 'set' && cleanPin.length !== 4) {
+    if (effectivePinAction === 'set' && cleanPin.length !== 4) {
       setErrorMsg('Please enter a 4-digit numeric Secret PIN.');
       return;
     }
@@ -242,11 +332,14 @@ export function EditSiteClient({
           receiverName: effectiveReceiverName,
           senderName: effectiveSenderName,
           relation,
+          headline: isWedding ? undefined : headline,
           message,
+          offerTag: theme.occasion === 'business' ? offerTag : undefined,
+          highlights: isWedding ? undefined : highlights,
           language,
-          whatsappPhone,
-          pinAction,
-          secretPin: pinAction === 'set' ? cleanPin : undefined,
+          whatsappPhone: allowsWhatsapp ? whatsappPhone : undefined,
+          pinAction: effectivePinAction,
+          secretPin: effectivePinAction === 'set' ? cleanPin : undefined,
           weddingPatch: isWedding
             ? {
                 brideName: brideName.trim(),
@@ -481,7 +574,6 @@ export function EditSiteClient({
                 <input
                   id="edit-sender"
                   type="text"
-                  required
                   maxLength={60}
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
@@ -522,6 +614,42 @@ export function EditSiteClient({
             </div>
           ) : null}
 
+          {!isWedding ? (
+            <>
+              <div>
+                <label htmlFor="edit-headline" className="block text-xs font-bold text-webzy-ink">
+                  Custom Cover Headline (optional)
+                </label>
+                <input
+                  id="edit-headline"
+                  type="text"
+                  maxLength={90}
+                  value={headline}
+                  onChange={(e) => setHeadline(e.target.value)}
+                  placeholder="Leave blank to keep theme headline"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-webzy-tint bg-white px-3.5 text-sm text-webzy-ink"
+                />
+              </div>
+
+              {theme.occasion === 'business' ? (
+                <div>
+                  <label htmlFor="edit-offer-tag" className="block text-xs font-bold text-webzy-ink">
+                    Special Offer / Privilege Badge (optional)
+                  </label>
+                  <input
+                    id="edit-offer-tag"
+                    type="text"
+                    maxLength={120}
+                    value={offerTag}
+                    onChange={(e) => setOfferTag(e.target.value)}
+                    placeholder="e.g. SAVE 20% · FIRST ORDER"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-webzy-tint bg-white px-3.5 text-sm text-webzy-ink"
+                  />
+                </div>
+              ) : null}
+            </>
+          ) : null}
+
           <div>
             <label htmlFor="edit-message" className="block text-xs font-bold text-webzy-ink">
               Personal message
@@ -537,6 +665,39 @@ export function EditSiteClient({
             />
             <p className="mt-1 text-[11px] text-webzy-ink/60">{message.length}/600 characters</p>
           </div>
+
+          {!isWedding ? (
+            <div className="space-y-2.5 rounded-2xl border border-webzy-tint bg-white p-4">
+              <p className="text-xs font-bold text-webzy-ink">
+                Highlight Cards (Optional · Up to 4)
+              </p>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {highlights.map((card, idx) => (
+                  <div
+                    key={`edit-card-${idx}`}
+                    className="space-y-1.5 rounded-xl border border-webzy-tint/80 bg-webzy-surface/40 p-2.5"
+                  >
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={card.title}
+                      onChange={(e) => updateHighlight(idx, 'title', e.target.value)}
+                      placeholder={`Card ${idx + 1} title`}
+                      className="min-h-[38px] w-full rounded-lg border border-webzy-tint bg-white px-2.5 text-xs font-semibold text-webzy-ink"
+                    />
+                    <textarea
+                      rows={2}
+                      maxLength={180}
+                      value={card.detail}
+                      onChange={(e) => updateHighlight(idx, 'detail', e.target.value)}
+                      placeholder={`Card ${idx + 1} note`}
+                      className="w-full rounded-lg border border-webzy-tint bg-white px-2.5 py-1.5 text-xs text-webzy-ink"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           {/* Wedding Ceremony Schedule Editor */}
           {isWedding && events.length > 0 ? (
@@ -568,7 +729,7 @@ export function EditSiteClient({
                       />
                       <input
                         type="datetime-local"
-                        value={(ev.dateTime || '').slice(0, 16)}
+                        value={toIstDatetimeLocal(ev.dateTime)}
                         onChange={(e) => {
                           if (e.target.value) {
                             updateCeremony(idx, { dateTime: `${e.target.value}:00+05:30` });
@@ -604,69 +765,73 @@ export function EditSiteClient({
             </div>
           ) : null}
 
-          {/* 4-Digit Secret PIN Lock Management */}
-          <div className="rounded-2xl border border-webzy-tint bg-white p-4 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold text-webzy-ink">
-                  4-Digit Secret PIN Lock
-                </p>
-                <p className="text-[11px] text-webzy-ink/60">
-                  {hasPinLock
-                    ? 'A 4-digit PIN lock is currently active on your live link.'
-                    : 'Optional: require a 4-digit PIN before guests can view your live link.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPinAction(pinAction === 'set' ? 'keep' : 'set')}
-                  className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
-                    pinAction === 'set'
-                      ? 'bg-webzy-primary text-white'
-                      : 'border border-webzy-tint bg-webzy-surface text-webzy-ink'
-                  }`}
-                >
-                  {hasPinLock ? 'Change 4-Digit PIN' : 'Set 4-Digit PIN'}
-                </button>
-                {hasPinLock ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPinAction(pinAction === 'remove' ? 'keep' : 'remove');
-                      setNewSecretPin('');
-                    }}
-                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
-                      pinAction === 'remove'
-                        ? 'bg-rose-700 text-white'
-                        : 'border border-rose-200 bg-rose-50 text-rose-800'
-                    }`}
-                  >
-                    {pinAction === 'remove' ? 'Will Remove PIN on Save' : 'Remove PIN Lock'}
-                  </button>
+          {/* 4-Digit Secret PIN Lock Management (only shown if PIN add-on was purchased or PIN exists) */}
+          {hasPinAddon || hasPinLock ? (
+            <div className="rounded-2xl border border-webzy-tint bg-white p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-webzy-ink">
+                    4-Digit Secret PIN Lock
+                  </p>
+                  <p className="text-[11px] text-webzy-ink/60">
+                    {hasPinLock
+                      ? 'A 4-digit PIN lock is currently active on your live link.'
+                      : 'Optional: require a 4-digit PIN before guests can view your live link.'}
+                  </p>
+                </div>
+                {hasPinAddon ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPinAction(pinAction === 'set' ? 'keep' : 'set')}
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                        pinAction === 'set'
+                          ? 'bg-webzy-primary text-white'
+                          : 'border border-webzy-tint bg-webzy-surface text-webzy-ink'
+                      }`}
+                    >
+                      {hasPinLock ? 'Change 4-Digit PIN' : 'Set 4-Digit PIN'}
+                    </button>
+                    {hasPinLock ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPinAction(pinAction === 'remove' ? 'keep' : 'remove');
+                          setNewSecretPin('');
+                        }}
+                        className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                          pinAction === 'remove'
+                            ? 'bg-rose-700 text-white'
+                            : 'border border-rose-200 bg-rose-50 text-rose-800'
+                        }`}
+                      >
+                        {pinAction === 'remove' ? 'Will Remove PIN on Save' : 'Remove PIN Lock'}
+                      </button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
-            </div>
 
-            {pinAction === 'set' ? (
-              <div className="pt-1">
-                <label htmlFor="edit-secret-pin" className="block text-[11px] font-bold text-webzy-ink">
-                  Enter new 4-digit numeric PIN
-                </label>
-                <input
-                  id="edit-secret-pin"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]{4}"
-                  maxLength={4}
-                  value={newSecretPin}
-                  onChange={(e) => setNewSecretPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="e.g. 2408"
-                  className="mt-1 min-h-[42px] w-40 rounded-xl border border-webzy-tint bg-webzy-surface/40 px-3 text-center font-mono text-base font-bold tracking-[0.3em] text-webzy-ink"
-                />
-              </div>
-            ) : null}
-          </div>
+              {hasPinAddon && pinAction === 'set' ? (
+                <div className="pt-1">
+                  <label htmlFor="edit-secret-pin" className="block text-[11px] font-bold text-webzy-ink">
+                    Enter new 4-digit numeric PIN
+                  </label>
+                  <input
+                    id="edit-secret-pin"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{4}"
+                    maxLength={4}
+                    value={newSecretPin}
+                    onChange={(e) => setNewSecretPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="e.g. 2408"
+                    className="mt-1 min-h-[42px] w-40 rounded-xl border border-webzy-tint bg-webzy-surface/40 px-3 text-center font-mono text-base font-bold tracking-[0.3em] text-webzy-ink"
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {!scamCheck.allowed ? (
             <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900">

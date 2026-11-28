@@ -49,7 +49,7 @@ export function PreviewClient({
           gallery:
             photoUrls.length > 0
               ? photoUrls
-              : saved.gallery && saved.gallery.length > 0
+              : Array.isArray(saved.gallery)
                 ? saved.gallery
                 : fallback.gallery,
         };
@@ -181,7 +181,9 @@ export function PreviewClient({
 
           <div className="mt-6 rounded-2xl border border-webzy-ink/[0.07] bg-webzy-surface/40 p-4 text-xs text-webzy-ink/75">
             Price (GST-inclusive): <strong>{formatInr(theme.price.base)}</strong> ·{' '}
-            {isWedding ? '90-day live wedding link with unlimited family links.' : 'Instant shareable link after payment.'}
+            {isWedding
+              ? '7-day live wedding link with unlimited family links (Lifetime upgrade available at checkout).'
+              : 'Instant shareable link after payment.'}
           </div>
         </aside>
       </div>

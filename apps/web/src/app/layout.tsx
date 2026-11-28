@@ -128,9 +128,9 @@ const bebasNeue = Bebas_Neue({
 });
 
 export const metadata: Metadata = {
-  title: 'Webzy — Turn your feelings into a shareable link',
+  title: 'Webzy — Mini websites for gifts, shops, portfolios & weddings',
   description:
-    'Easy as a WhatsApp message, special as a handmade gift. Pick an occasion, preview, and share a link in minutes.',
+    'Create instant mini websites for gifts, small shops, portfolios, weddings & life’s little moments. Customize in 2 mins and share as a link.',
 };
 
 export default function RootLayout({

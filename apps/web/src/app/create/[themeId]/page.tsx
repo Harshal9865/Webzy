@@ -54,14 +54,14 @@ export default async function CreateWizardPage({
       const tokenHash = crypto.createHash('sha256').update(draftTokenParam).digest('hex');
       const { data: draft } = await admin
         .from('drafts')
-        .select('id, theme_id, language, content_json, reveal_at')
+        .select('id, user_id, theme_id, language, content_json, reveal_at')
         .eq('draft_token_hash', tokenHash)
         .eq('theme_id', theme.id)
         .is('deleted_at', null)
         .gt('expires_at', new Date().toISOString())
         .maybeSingle();
 
-      if (draft) {
+      if (draft && (!draft.user_id || draft.user_id === session.user?.id)) {
         initialDraftToken = draftTokenParam;
         initialLanguage = parseLanguageCode(draft.language);
         initialContent = (draft.content_json as Record<string, unknown>) || {};

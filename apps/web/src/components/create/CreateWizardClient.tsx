@@ -146,16 +146,22 @@ export function CreateWizardClient({
   const [draftLang, setDraftLang] = useState<LanguageCode>(initialLanguage ?? siteLang);
   const [draftToken, setDraftToken] = useState(initialDraftToken || '');
 
-  // Keep draft language synced when user changes the global header language
+  // Keep draft language synced only when user actively switches the global header language
+  const prevSiteLangRef = useRef<LanguageCode>(siteLang);
   useEffect(() => {
-    setDraftLang(siteLang);
+    if (prevSiteLangRef.current !== siteLang) {
+      prevSiteLangRef.current = siteLang;
+      setDraftLang(siteLang);
+    }
   }, [siteLang]);
 
   // Birthday & Event reveal helper
   const [revealMode, setRevealMode] = useState<'instant' | 'midnight' | 'morning' | 'custom'>(() => {
     if (!initialRevealAt) return 'instant';
-    if (initialRevealAt.includes('T00:00') || initialRevealAt.includes('18:30:00')) return 'midnight';
-    if (initialRevealAt.includes('T08:00') || initialRevealAt.includes('02:30:00')) return 'morning';
+    const istLocal = utcIsoToIstDatetimeLocal(initialRevealAt);
+    if (!istLocal) return 'instant';
+    if (istLocal.endsWith('T00:00')) return 'midnight';
+    if (istLocal.endsWith('T08:00')) return 'morning';
     return 'custom';
   });
 
@@ -238,19 +244,23 @@ export function CreateWizardClient({
   const draftTokenRef = useRef<string | null>(initialDraftToken ?? null);
 
   useEffect(() => {
-    if (draftToken) {
-      draftTokenRef.current = draftToken;
-    }
+    draftTokenRef.current = draftToken || null;
   }, [draftToken]);
   const [copiedLink, setCopiedLink] = useState(false);
 
   const hasPhotosField = theme.fields.some((f) => f.type === 'images' || f.type === 'image');
-  const maxPhotos = theme.fields.find((f) => f.type === 'images')?.max ?? 3;
+  const maxPhotos =
+    theme.fields.find((f) => f.type === 'images' || f.type === 'image')?.max ?? 3;
+  const receiverField = theme.fields.find((f) => f.key === 'receiverName');
+  const senderField = theme.fields.find((f) => f.key === 'senderName');
+  const maxReceiverLen = Math.min(60, Math.max(1, receiverField?.max ?? 40));
+  const maxSenderLen = Math.min(60, Math.max(1, senderField?.max ?? 40));
   const relationField = theme.fields.find((f) => f.key === 'relation');
   const messageField = theme.fields.find((f) => f.key === 'message');
   const maxMessageLen = messageField?.max ?? 300;
   const whatsappField = theme.fields.find((f) => f.key === 'whatsappPhone');
   const isBusinessTheme = theme.occasion === 'business' || Boolean(whatsappField);
+  const minRevealDateIst = new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
 
   // Local backup storage key so Instagram/WhatsApp In-App Browser never loses typed progress
   const localKey = `webzy_draft_${theme.id}`;
@@ -346,9 +356,9 @@ export function CreateWizardClient({
     ],
   );
 
-  const ensureServerDraft = useCallback(async (): Promise<string | null> => {
+  const ensureServerDraft = useCallback(async (forceNew = false): Promise<string | null> => {
     if (!supabaseConfigured) return null;
-    if (draftToken) return draftToken;
+    if (!forceNew && draftToken) return draftToken;
 
     const res = await fetch('/api/drafts', {
       method: 'POST',
@@ -373,6 +383,7 @@ export function CreateWizardClient({
     if (!res.ok || !data.draftToken) {
       throw new Error(data.error || 'Could not initialize saved draft.');
     }
+    draftTokenRef.current = data.draftToken;
     setDraftToken(data.draftToken);
     const url = new URL(window.location.href);
     url.searchParams.set('draft', data.draftToken);
@@ -410,27 +421,57 @@ export function CreateWizardClient({
 
     setSaving(true);
     try {
+      const hadExistingToken = Boolean(draftTokenRef.current || draftToken);
       const token = await ensureServerDraft();
       if (!token) return null;
+
+      const payloadBody = JSON.stringify({
+        language: draftLang,
+        revealAt: revealAt || null,
+        content: {
+          receiverName,
+          senderName,
+          relation,
+          headline,
+          message,
+          offerTag: theme.occasion === 'business' ? offerTag : undefined,
+          highlights,
+          whatsappPhone: isBusinessTheme ? whatsappPhone : undefined,
+        },
+      });
 
       const res = await fetch(`/api/drafts/${encodeURIComponent(token)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language: draftLang,
-          revealAt: revealAt || null,
-          content: {
-            receiverName,
-            senderName,
-            relation,
-            headline,
-            message,
-            offerTag: theme.occasion === 'business' ? offerTag : undefined,
-            highlights,
-            whatsappPhone: isBusinessTheme ? whatsappPhone : undefined,
-          },
-        }),
+        body: payloadBody,
       });
+
+      if ((res.status === 404 || res.status === 403) && hadExistingToken && !initialDraftToken) {
+        // Stale or cross-account cached token from localStorage — clear & recreate cleanly
+        draftTokenRef.current = null;
+        setDraftToken('');
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('draft');
+          window.history.replaceState({}, '', url.toString());
+        } catch {
+          // Ignore URL update failures
+        }
+        const freshToken = await ensureServerDraft(true);
+        if (!freshToken) return null;
+        const retryRes = await fetch(`/api/drafts/${encodeURIComponent(freshToken)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: payloadBody,
+        });
+        const retryData = (await retryRes.json().catch(() => ({}))) as { error?: string };
+        if (!retryRes.ok) {
+          throw new Error(retryData.error || 'Failed to save draft.');
+        }
+        setSaveNotice('Started a fresh draft session and saved your progress.');
+        return freshToken;
+      }
+
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         throw new Error(data.error || 'Failed to save draft.');
@@ -781,7 +822,7 @@ export function CreateWizardClient({
                   suppressHydrationWarning
                   id="cw-receiver"
                   type="text"
-                  maxLength={40}
+                  maxLength={maxReceiverLen}
                   value={receiverName}
                   onChange={(e) => setReceiverName(e.target.value)}
                   placeholder="e.g. Priya / Mummy"
@@ -797,7 +838,7 @@ export function CreateWizardClient({
                   suppressHydrationWarning
                   id="cw-sender"
                   type="text"
-                  maxLength={40}
+                  maxLength={maxSenderLen}
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
                   placeholder="e.g. Aarav"
@@ -1169,7 +1210,7 @@ export function CreateWizardClient({
                     <input
                       id="cw-date"
                       type="date"
-                      min={new Date().toISOString().slice(0, 10)}
+                      min={minRevealDateIst}
                       value={revealDate}
                       onChange={(e) => handleRevealDateChange(e.target.value)}
                       className="mt-1.5 min-h-[44px] w-full rounded-xl border border-webzy-tint bg-white px-3 text-sm font-semibold text-webzy-ink"

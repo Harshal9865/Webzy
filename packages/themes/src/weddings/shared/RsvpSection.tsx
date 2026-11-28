@@ -57,6 +57,7 @@ export function RsvpSection({
   const [wishes, setWishes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   const prevGuestNameRef = useRef(guestName);
   const safeMaxGuests = Math.max(1, rsvpConfig.maxGuests || 1);
@@ -177,10 +178,11 @@ export function RsvpSection({
       return;
     }
     setPhoneError('');
+    setSubmitError('');
 
     setSubmitting(true);
     try {
-      await fetch('/api/weddings/rsvp', {
+      const res = await fetch('/api/weddings/rsvp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -193,11 +195,16 @@ export function RsvpSection({
           wishes: wishes.trim() || undefined,
         }),
       });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || data.ok === false) {
+        setSubmitError(data.error || 'Could not save your RSVP right now. Please try again.');
+        return;
+      }
+      setSubmitted(true);
     } catch {
-      // Graceful demo/offline fallback: confirmation still proceeds cleanly
+      setSubmitError('Unable to reach the server. Please try again or confirm via WhatsApp.');
     } finally {
       setSubmitting(false);
-      setSubmitted(true);
     }
   }
 
@@ -501,6 +508,15 @@ export function RsvpSection({
                   }`}
                 />
               </div>
+
+              {submitError ? (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-800"
+                >
+                  {submitError}
+                </div>
+              ) : null}
 
               {/* Sculptural Jewel-Tone Submit CTA & Secondary WhatsApp Forward */}
               <div className="space-y-3 pt-2">

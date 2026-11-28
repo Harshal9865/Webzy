@@ -14,6 +14,12 @@ interface EventTimelineProps {
   compact?: boolean;
 }
 
+function getSafeHttpUrl(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
 function getDayKey(iso: string): string {
   try {
     const d = new Date(iso);
@@ -326,6 +332,7 @@ export function EventTimeline({
             const hasAttire = Boolean(
               event.dressCode || (event.eventDressPalette && event.eventDressPalette.length > 0)
             );
+            const safeMapUrl = getSafeHttpUrl(event.mapUrl);
 
             return (
               <article
@@ -404,7 +411,7 @@ export function EventTimeline({
                 </div>
 
                 {/* Bottom Attire Silk Swatches & Dignified Maps CTA Pinned Cleanly */}
-                {(hasAttire || event.mapUrl) && (
+                {(hasAttire || safeMapUrl) && (
                   <div className="relative z-10 mt-5 pt-4 border-t border-[#C5A059]/25 flex flex-col gap-3.5">
                     {hasAttire && (
                       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -456,9 +463,9 @@ export function EventTimeline({
                     )}
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {event.mapUrl ? (
+                      {safeMapUrl ? (
                         <a
-                          href={event.mapUrl}
+                          href={safeMapUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className={`btn-spring inline-flex flex-1 min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3.5 py-2 font-royal-serif text-[11px] font-bold uppercase tracking-[0.16em] transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A059] ${mapBtnStyle}`}

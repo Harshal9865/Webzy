@@ -325,7 +325,8 @@ export function AdminCustomBuildsClient({
       if (filterSource !== 'all' && p.source !== filterSource) return false;
       if (filterStatus === 'made' && !p.checklist.launched_live && p.status !== 'made' && p.status !== 'completed') return false;
       if (filterStatus === 'pending' && (p.checklist.launched_live || p.status === 'made' || p.status === 'completed')) return false;
-      if (filterStatus !== 'all' && filterStatus !== 'made' && filterStatus !== 'pending' && p.status !== filterStatus) return false;
+      if (filterStatus === 'waitlisted' && p.status !== 'waitlisted' && p.status !== 'new') return false;
+      if (filterStatus !== 'all' && filterStatus !== 'made' && filterStatus !== 'pending' && filterStatus !== 'waitlisted' && p.status !== filterStatus) return false;
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -397,7 +398,7 @@ export function AdminCustomBuildsClient({
           customStudioPaused:
             overrides?.customStudioPaused ?? capacityState.studio.paused,
           customStudioLimit: parsedStudioLimit,
-          capacityMessage: capacityMessageInput.trim() || null,
+          capacityMessage: capacityMessageInput.trim(),
         }),
       });
       const data = (await res.json()) as {

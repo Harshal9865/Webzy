@@ -15,8 +15,9 @@ function normalizeIpCandidate(raw: string | null | undefined): string | null {
 }
 
 export function extractClientIp(request: Request | NextRequest): string {
+  const trustCloudflare = process.env.TRUST_CLOUDFLARE_IP === 'true';
   return (
-    normalizeIpCandidate(request.headers.get('cf-connecting-ip')) ||
+    (trustCloudflare ? normalizeIpCandidate(request.headers.get('cf-connecting-ip')) : null) ||
     normalizeIpCandidate(request.headers.get('x-vercel-forwarded-for')) ||
     normalizeIpCandidate(request.headers.get('x-real-ip')) ||
     normalizeIpCandidate(request.headers.get('x-forwarded-for')) ||

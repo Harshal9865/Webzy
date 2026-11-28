@@ -14,6 +14,7 @@ interface DigitalShagunProps {
 }
 
 const SHAGUN_PRESET_AMOUNTS = [501, 1100, 2100, 5100] as const;
+const UPI_VPA_RE = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
 
 export function DigitalShagun({
   shagun,
@@ -34,7 +35,8 @@ export function DigitalShagun({
     };
   }, []);
 
-  if (!shagun?.enabled || !shagun.upiId) return null;
+  const cleanUpiId = shagun?.upiId?.trim() || '';
+  if (!shagun?.enabled || !UPI_VPA_RE.test(cleanUpiId)) return null;
 
   const copy = getWeddingUiCopy(language);
   const pal = getWeddingThemePalette(theme);
@@ -44,7 +46,7 @@ export function DigitalShagun({
   const outerBorder = pal.outerBorder;
   const flapStroke = pal.goldAccent;
 
-  const upiDeepLink = `upi://pay?pa=${encodeURIComponent(shagun.upiId)}&pn=${encodeURIComponent(
+  const upiDeepLink = `upi://pay?pa=${encodeURIComponent(cleanUpiId)}&pn=${encodeURIComponent(
     shagun.beneficiaryName || (isChristian ? 'Wedding Gift Blessing' : 'Wedding Shagun')
   )}&cu=INR${selectedAmount ? `&am=${selectedAmount}` : ''}`;
 
@@ -73,11 +75,11 @@ export function DigitalShagun({
   };
 
   async function handleCopy() {
-    if (!shagun?.upiId) return;
+    if (!cleanUpiId) return;
     let ok = false;
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shagun.upiId);
+        await navigator.clipboard.writeText(cleanUpiId);
         ok = true;
       }
     } catch {
@@ -87,7 +89,7 @@ export function DigitalShagun({
     if (!ok && typeof document !== 'undefined') {
       try {
         const ta = document.createElement('textarea');
-        ta.value = shagun.upiId;
+        ta.value = cleanUpiId;
         ta.setAttribute('readonly', '');
         ta.style.position = 'fixed';
         ta.style.opacity = '0';
@@ -207,7 +209,7 @@ export function DigitalShagun({
                   {copy.shagun.upiVpaLabel}
                 </span>
                 <span className="mt-0.5 block font-mono text-xs sm:text-sm font-semibold tracking-wide text-[#FCE4A0] break-all">
-                  {shagun.upiId}
+                  {cleanUpiId}
                 </span>
                 {shagun.beneficiaryName ? (
                   <p className="font-royal-serif text-[11px] sm:text-xs text-[#F5EAD4]/70 mt-1">

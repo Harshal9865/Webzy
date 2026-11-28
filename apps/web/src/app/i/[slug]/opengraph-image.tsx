@@ -11,10 +11,13 @@ export const contentType = 'image/png';
 
 function formatWeddingDate(iso: string): string {
   try {
-    return new Date(iso).toLocaleDateString('en-IN', {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('en-IN', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
+      timeZone: 'Asia/Kolkata',
     });
   } catch {
     return iso;
