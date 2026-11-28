@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
     // Prevent double-charge if this draft already has a paid or published order for this user
     const { data: existingPaidOrder } = await admin
       .from('orders')
-      .select('id, status, provider_order_id, amount_paise')
+      .select('id, status, provider_order_id, amount_paise, provider')
       .eq('draft_id', draft.id)
       .eq('user_id', session.user.id)
       .in('status', ['paid', 'published'])
@@ -297,7 +297,7 @@ export async function POST(request: NextRequest) {
         .is('deleted_at', null),
       admin
         .from('orders')
-        .select('id, status, provider_order_id, amount_paise')
+        .select('id, status, provider_order_id, amount_paise, provider')
         .eq('idempotency_key', idempotencyKey)
         .eq('user_id', session.user.id)
         .eq('draft_id', draft.id)
@@ -309,17 +309,22 @@ export async function POST(request: NextRequest) {
       existingOrder.status !== 'failed' &&
       existingOrder.status !== 'cancelled'
     ) {
-      const nextUrl =
-        existingOrder.status === 'published' || existingOrder.status === 'paid'
-          ? `/success/${existingOrder.id}`
-          : `/mock-pay/${existingOrder.id}`;
-      return NextResponse.json({
+      const isComplete = existingOrder.status === 'published' || existingOrder.status === 'paid';
+      const idempotentPayload: Record<string, unknown> = {
         orderId: existingOrder.id,
         providerOrderId: existingOrder.provider_order_id,
         amountPaise: existingOrder.amount_paise,
-        redirectUrl: nextUrl,
+        provider: existingOrder.provider || 'mock',
         idempotent: true,
-      });
+      };
+      if (isComplete) {
+        idempotentPayload.redirectUrl = `/success/${existingOrder.id}`;
+      } else if (existingOrder.provider === 'razorpay') {
+        idempotentPayload.razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+      } else {
+        idempotentPayload.redirectUrl = `/mock-pay/${existingOrder.id}`;
+      }
+      return NextResponse.json(idempotentPayload);
     }
 
     const effectiveIdempotencyKey =
@@ -423,23 +428,28 @@ export async function POST(request: NextRequest) {
       if (orderErr.code === '23505') {
         const { data: winner } = await admin
           .from('orders')
-          .select('id, status, provider_order_id, amount_paise')
+          .select('id, status, provider_order_id, amount_paise, provider')
           .eq('idempotency_key', effectiveIdempotencyKey)
           .eq('user_id', session.user.id)
           .maybeSingle();
 
         if (winner) {
-          const nextUrl =
-            winner.status === 'published' || winner.status === 'paid'
-              ? `/success/${winner.id}`
-              : `/mock-pay/${winner.id}`;
-          return NextResponse.json({
+          const winnerComplete = winner.status === 'published' || winner.status === 'paid';
+          const winnerPayload: Record<string, unknown> = {
             orderId: winner.id,
             providerOrderId: winner.provider_order_id,
             amountPaise: winner.amount_paise,
-            redirectUrl: nextUrl,
+            provider: winner.provider || 'mock',
             idempotent: true,
-          });
+          };
+          if (winnerComplete) {
+            winnerPayload.redirectUrl = `/success/${winner.id}`;
+          } else if (winner.provider === 'razorpay') {
+            winnerPayload.razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+          } else {
+            winnerPayload.redirectUrl = `/mock-pay/${winner.id}`;
+          }
+          return NextResponse.json(winnerPayload);
         }
       }
       logEvent('error', 'web.orders.insert_failed', { dbCode: orderErr.code || 'unknown' });
@@ -481,15 +491,18 @@ export async function POST(request: NextRequest) {
       provider: provider.name,
     });
 
-    return NextResponse.json(
-      {
-        orderId: internalOrderId,
-        providerOrderId,
-        amountPaise: pricing.totalPaise,
-        redirectUrl: `/mock-pay/${internalOrderId}`,
-      },
-      { status: 201 },
-    );
+    const orderPayload: Record<string, unknown> = {
+      orderId: internalOrderId,
+      providerOrderId,
+      amountPaise: pricing.totalPaise,
+      provider: provider.name,
+    };
+    if (provider.name === 'razorpay') {
+      orderPayload.razorpayKeyId = process.env.RAZORPAY_KEY_ID?.trim() || '';
+    } else {
+      orderPayload.redirectUrl = `/mock-pay/${internalOrderId}`;
+    }
+    return NextResponse.json(orderPayload, { status: 201 });
   } catch (err) {
     if (err instanceof WebzyError) {
       return NextResponse.json(

@@ -35,12 +35,12 @@ interface StreetwearDrop {
 }
 
 const SAMPLE_PHOTOS: readonly string[] = [
-  'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1523398002811-999ca8dec234?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=900&q=80',
+  '/templates/occasions/upgrades/city-window-dusk.jpg',
+  '/templates/studio/craft-fluted.jpg',
+  '/templates/occasions/portfolio/cover.jpg',
+  '/templates/creative/creatie-hills.jpg',
+  '/templates/occasions/upgrades/stained-glass-gate.jpg',
+  '/templates/studio/atelier-hero.jpg',
 ];
 
 const COLORWAYS: readonly ColorwayOption[] = [

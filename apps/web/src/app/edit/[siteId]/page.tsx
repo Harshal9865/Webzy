@@ -60,10 +60,10 @@ export default async function EditSitePage({
       <div className="mx-auto max-w-lg px-4 py-14 text-center">
         <div className="rounded-3xl border border-webzy-tint bg-webzy-surface p-8">
           <h1 className="font-heading text-2xl font-bold text-webzy-ink">
-            Free 24-hour edit window closed
+            Free 48-hour edit window closed
           </h1>
           <p className="mt-2 text-sm text-webzy-ink/75">
-            Edits are complimentary within 24 hours of publishing. You can still view or share
+            Edits are complimentary within 48 hours of publishing. You can still view or share
             your existing link from My Webzys.
           </p>
           <div className="mt-6 flex justify-center gap-3">

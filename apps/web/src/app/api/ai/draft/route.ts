@@ -11,7 +11,9 @@ import {
 } from '@webzy/core';
 import { getThemeById } from '@webzy/themes';
 import { guardMutationRequest } from '../../../../../../../infra/security/requestGuard';
+import { getAuthSessionState } from '../../../../../../../infra/supabase/auth';
 import { getSupabaseEnv } from '../../../../../../../infra/supabase/env';
+import { consumeRateLimit } from '../../../../../../../infra/supabase/rateLimit';
 import { createSupabaseAdminClient } from '../../../../../../../infra/supabase/server';
 
 const VALID_TONES = new Set<AiDraftTone>(['cute', 'emotional', 'funny', 'formal']);
@@ -114,21 +116,33 @@ export async function POST(request: NextRequest) {
       theme?.fields.find((f) => f.key === 'message')?.max ?? 280;
 
     let remainingCredits = MAX_AI_GENERATIONS_PER_DRAFT;
-    if (
-      typeof body.draftToken === 'string' &&
-      /^[A-Za-z0-9_-]{24,128}$/.test(body.draftToken) &&
-      getSupabaseEnv().adminConfigured
-    ) {
-      const admin = createSupabaseAdminClient();
-      const tokenHash = crypto.createHash('sha256').update(body.draftToken).digest('hex');
-      const { data: draft } = await admin
-        .from('drafts')
-        .select('id, ai_generations_used')
-        .eq('draft_token_hash', tokenHash)
-        .is('deleted_at', null)
-        .maybeSingle();
+    const rawDraftToken = typeof body.draftToken === 'string' ? body.draftToken.trim() : '';
+    const hasDraftTokenFormat = /^[A-Za-z0-9_-]{24,128}$/.test(rawDraftToken);
 
-      if (draft) {
+    if (rawDraftToken && !hasDraftTokenFormat) {
+      return NextResponse.json({ error: 'Invalid draft token format.' }, { status: 400 });
+    }
+
+    if (getSupabaseEnv().adminConfigured) {
+      let authorizedViaDraft = false;
+
+      if (hasDraftTokenFormat) {
+        const admin = createSupabaseAdminClient();
+        const tokenHash = crypto.createHash('sha256').update(rawDraftToken).digest('hex');
+        const { data: draft } = await admin
+          .from('drafts')
+          .select('id, ai_generations_used')
+          .eq('draft_token_hash', tokenHash)
+          .is('deleted_at', null)
+          .maybeSingle();
+
+        if (!draft) {
+          return NextResponse.json(
+            { error: 'Draft session not found or expired.' },
+            { status: 404 },
+          );
+        }
+
         const used = draft.ai_generations_used ?? 0;
         if (used >= MAX_AI_GENERATIONS_PER_DRAFT) {
           return NextResponse.json(
@@ -139,11 +153,38 @@ export async function POST(request: NextRequest) {
             { status: 429 },
           );
         }
+
         await admin
           .from('drafts')
           .update({ ai_generations_used: used + 1 })
           .eq('id', draft.id);
         remainingCredits = MAX_AI_GENERATIONS_PER_DRAFT - (used + 1);
+        authorizedViaDraft = true;
+      }
+
+      if (!authorizedViaDraft) {
+        const session = await getAuthSessionState();
+        if (!session.user) {
+          return NextResponse.json(
+            { error: 'Please sign in or save your draft first to use AI suggestions.' },
+            { status: 401 },
+          );
+        }
+        const userRl = await consumeRateLimit({
+          key: `ai_draft_user:${session.user.id}`,
+          maxHits: MAX_AI_GENERATIONS_PER_DRAFT * 2,
+          windowSeconds: 3600,
+        });
+        if (!userRl.allowed) {
+          return NextResponse.json(
+            {
+              error: 'AI suggestion limit reached for now. Please type your message directly or try again shortly.',
+              retryAfterSeconds: userRl.retryAfterSeconds,
+              retryable: true,
+            },
+            { status: 429 },
+          );
+        }
       }
     }
 
@@ -175,6 +216,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       message,
+      aiAssisted: true,
       source: geminiText ? 'gemini' : 'fallback',
       tone,
       language,

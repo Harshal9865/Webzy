@@ -26,7 +26,7 @@ export const VALIDITY_TARGET_DAYS: Record<ValidityAddonId, number> = {
   extend: 90,
 };
 
-export const SITE_DELETE_GRACE_DAYS = 7;
+export const SITE_DELETE_GRACE_DAYS = 30;
 
 export function isValidityAddonId(id: string): id is ValidityAddonId {
   return id === 'extend_14d' || id === 'extend_21d' || id === 'lifetime' || id === 'extend';

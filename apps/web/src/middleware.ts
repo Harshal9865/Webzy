@@ -11,7 +11,6 @@ export const config = {
     '/account/:path*',
     '/orders/:path*',
     '/profile/:path*',
-    '/admin/:path*',
     '/login',
     '/auth/callback',
     '/checkout',
@@ -25,7 +24,6 @@ export const config = {
     '/api/uploads/:path*',
     '/api/drafts/:path*',
     '/api/requests',
-    '/api/custom-requests',
     '/api/takedown',
   ],
 };

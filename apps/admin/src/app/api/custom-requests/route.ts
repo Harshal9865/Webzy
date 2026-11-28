@@ -164,7 +164,10 @@ export async function PATCH(request: Request) {
         });
         quoteEmailSent = true;
       } catch (mailErr) {
-        console.warn('[admin.custom_requests] Non-fatal email transport error:', mailErr);
+        logEvent('warn', 'admin.custom_requests.email_failed', {
+          requestId: existing.id,
+          message: mailErr instanceof Error ? mailErr.message.slice(0, 120) : 'unknown',
+        });
       }
     }
 

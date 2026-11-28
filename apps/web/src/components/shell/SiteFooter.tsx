@@ -91,9 +91,14 @@ export function SiteFooter({ config }: SiteFooterProps) {
               Cookie Preferences
             </button>
             {config.appEnv !== 'production' ? (
-              <Link href="/admin" className="inline-flex min-h-[44px] items-center text-[11px] font-semibold text-webzy-ink/60 hover:text-webzy-primary">
+              <a
+                href={config.adminUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center text-[11px] font-semibold text-webzy-ink/60 hover:text-webzy-primary"
+              >
                 Admin Console
-              </Link>
+              </a>
             ) : null}
           </div>
         </div>

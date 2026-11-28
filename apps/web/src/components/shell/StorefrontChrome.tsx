@@ -17,9 +17,7 @@ export function StorefrontChrome({ config, children }: StorefrontChromeProps) {
   const pathname = usePathname();
   const isImmersiveView =
     pathname?.startsWith('/s/') ||
-    pathname?.startsWith('/i/') ||
-    pathname === '/admin' ||
-    pathname?.startsWith('/admin/');
+    pathname?.startsWith('/i/');
 
   if (isImmersiveView) {
     return <main className="flex-1">{children}</main>;

@@ -152,7 +152,7 @@ const EN_COPY: StorefrontCopy = {
     },
     {
       q: 'Can I fix a typo after publishing?',
-      a: 'Yes, free edits are included within 24 hours of publishing.',
+      a: 'Yes, free edits are included within 48 hours of publishing.',
     },
     {
       q: 'How long does my page stay online?',

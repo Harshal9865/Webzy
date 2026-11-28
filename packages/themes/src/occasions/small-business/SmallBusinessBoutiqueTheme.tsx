@@ -33,12 +33,12 @@ interface BoutiqueProduct {
 }
 
 const SAMPLE_PHOTOS: readonly string[] = [
-  'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1539533018447-63fcce2678e3?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1525507119028-ed4c629a60a3?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1520903920243-00d872a2d1c9?auto=format&fit=crop&w=900&q=80',
+  '/templates/studio/atelier-hero.jpg',
+  '/templates/studio/craft-fluted.jpg',
+  '/templates/occasions/business-greeting/royal-hamper-art.jpg',
+  '/templates/occasions/upgrades/paris-moonlit-balcony.jpg',
+  '/templates/occasions/small-business/cover.jpg',
+  '/templates/occasions/portfolio/cover.jpg',
 ];
 
 const BOUTIQUE_PRODUCTS: readonly BoutiqueProduct[] = [

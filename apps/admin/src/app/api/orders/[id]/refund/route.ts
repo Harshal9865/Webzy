@@ -193,7 +193,10 @@ export async function POST(
           ].join('\n'),
         });
       } catch (mailErr) {
-        console.warn('[admin.refund] Non-fatal email transport error after refund:', mailErr);
+        logEvent('warn', 'admin.refund.email_failed', {
+          orderId: order.id,
+          message: mailErr instanceof Error ? mailErr.message.slice(0, 120) : 'unknown',
+        });
       }
     }
 

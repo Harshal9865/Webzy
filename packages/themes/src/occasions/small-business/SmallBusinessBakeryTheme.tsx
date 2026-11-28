@@ -28,12 +28,12 @@ interface BakeryProduct {
 }
 
 const SAMPLE_PHOTOS: readonly string[] = [
-  'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1517433670267-08bbd4be890f?auto=format&fit=crop&w=900&q=80',
+  '/templates/cafe/maison-rouge.jpg',
+  '/templates/cafe/rose-cottage.jpg',
+  '/templates/occasions/small-business/cover.jpg',
+  '/templates/occasions/business-greeting/royal-hamper-art.jpg',
+  '/templates/occasions/business-greeting/cover.jpg',
+  '/templates/occasions/maan-jao/warm-rain-chai-art.jpg',
 ];
 
 const DEFAULT_PRODUCTS: readonly BakeryProduct[] = [

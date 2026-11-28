@@ -204,25 +204,75 @@ export class MockPaymentProvider implements PaymentProvider {
 }
 
 /**
- * Razorpay adapter stub (Section 10 & Section 27).
- * Switched on later solely via `PAYMENT_PROVIDER=razorpay` + Razorpay env keys.
+ * Razorpay payment provider — full implementation against Razorpay REST API v1.
+ * Activated via `PAYMENT_PROVIDER=razorpay` + `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+ * and `RAZORPAY_WEBHOOK_SECRET` environment variables.
+ * Uses Basic Auth (KEY_ID:KEY_SECRET) per official Razorpay docs.
  */
 export class RazorpayPaymentProvider implements PaymentProvider {
   public readonly name = 'razorpay' as const;
+  public readonly keyId: string;
   private readonly keySecret: string;
   private readonly webhookSecret: string;
+  private readonly baseUrl = 'https://api.razorpay.com/v1';
 
   constructor(env: NodeJS.ProcessEnv = process.env) {
+    this.keyId = env.RAZORPAY_KEY_ID?.trim() || '';
     this.keySecret = env.RAZORPAY_KEY_SECRET?.trim() || '';
     this.webhookSecret = env.RAZORPAY_WEBHOOK_SECRET?.trim() || '';
   }
 
-  public async createOrder(_input: CreateGatewayOrderInput): Promise<GatewayOrderResult> {
-    throw new WebzyError('Razorpay live checkout activates in Section 27 Go-Live.', {
-      code: 'RAZORPAY_NOT_ENABLED_YET',
-      statusCode: 503,
-      retryable: false,
+  private assertApiCredentials(): void {
+    if (!this.keyId || !this.keySecret) {
+      throw new WebzyError(
+        'RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be set when PAYMENT_PROVIDER=razorpay.',
+        { code: 'RAZORPAY_CONFIG_MISSING', statusCode: 500, retryable: false },
+      );
+    }
+  }
+
+  private authHeader(): string {
+    this.assertApiCredentials();
+    return 'Basic ' + Buffer.from(`${this.keyId}:${this.keySecret}`).toString('base64');
+  }
+
+  public async createOrder(input: CreateGatewayOrderInput): Promise<GatewayOrderResult> {
+    const res = await fetch(`${this.baseUrl}/orders`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: this.authHeader(),
+      },
+      body: JSON.stringify({
+        amount: input.amountPaise,
+        currency: input.currency || 'INR',
+        receipt: input.receipt,
+        notes: { webzy_order_id: input.internalOrderId },
+      }),
     });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new WebzyError(
+        `Razorpay Orders API returned ${res.status}: ${errBody.slice(0, 200)}`,
+        { code: 'RAZORPAY_CREATE_ORDER_FAILED', statusCode: 502, retryable: res.status >= 500 },
+      );
+    }
+
+    const data = (await res.json()) as {
+      id: string;
+      amount: number;
+      currency: string;
+      receipt?: string;
+      status: string;
+    };
+
+    return {
+      providerOrderId: data.id,
+      amountPaise: data.amount,
+      currency: 'INR' as const,
+      raw: data as unknown as Record<string, unknown>,
+    };
   }
 
   public verifyCheckoutSignature(params: {
@@ -248,25 +298,89 @@ export class RazorpayPaymentProvider implements PaymentProvider {
     return parseGatewayEventPayload(rawBody, eventIdHeader, this.webhookSecret || undefined);
   }
 
-  public async fetchPaymentStatus(_providerOrderId: string): Promise<{
+  public async fetchPaymentStatus(providerOrderId: string): Promise<{
     status: 'pending' | 'captured' | 'failed';
     providerPaymentId?: string;
     amountPaise?: number;
     currency?: string;
   }> {
-    throw new WebzyError('Razorpay Orders API status fetch activates in Section 27 Go-Live.', {
-      code: 'RAZORPAY_NOT_ENABLED_YET',
-      statusCode: 503,
-      retryable: false,
+    const res = await fetch(`${this.baseUrl}/orders/${providerOrderId}/payments`, {
+      headers: { Authorization: this.authHeader() },
     });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new WebzyError(
+        `Razorpay payment status fetch failed (${res.status}): ${errBody.slice(0, 200)}`,
+        { code: 'RAZORPAY_FETCH_STATUS_FAILED', statusCode: 502, retryable: res.status >= 500 },
+      );
+    }
+
+    const data = (await res.json()) as {
+      items?: Array<{ id: string; status: string; amount: number; currency: string }>;
+    };
+
+    const payment = data.items?.find(
+      (p) => p.status === 'captured' || p.status === 'authorized',
+    ) || data.items?.[0];
+
+    if (!payment) {
+      return { status: 'pending', currency: 'INR' };
+    }
+
+    const statusMap: Record<string, 'pending' | 'captured' | 'failed'> = {
+      captured: 'captured',
+      authorized: 'pending',
+      created: 'pending',
+      failed: 'failed',
+      refunded: 'captured',
+    };
+
+    return {
+      status: statusMap[payment.status] || 'pending',
+      providerPaymentId: payment.id,
+      amountPaise: payment.amount,
+      currency: payment.currency,
+    };
   }
 
-  public async refund(): Promise<{ providerRefundId: string; status: 'processed' | 'pending' }> {
-    throw new WebzyError('Razorpay Refunds API activates in Section 27 Go-Live.', {
-      code: 'RAZORPAY_NOT_ENABLED_YET',
-      statusCode: 503,
-      retryable: false,
-    });
+  public async refund(params: {
+    providerPaymentId: string;
+    amountPaise: number;
+    idempotencyKey: string;
+    reason: string;
+  }): Promise<{ providerRefundId: string; status: 'processed' | 'pending' }> {
+    const res = await fetch(
+      `${this.baseUrl}/payments/${params.providerPaymentId}/refund`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: this.authHeader(),
+          'X-Razorpay-Idempotency-Key': params.idempotencyKey,
+        },
+        body: JSON.stringify({
+          amount: params.amountPaise,
+          notes: { reason: params.reason.slice(0, 200) },
+          speed: 'normal',
+        }),
+      },
+    );
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new WebzyError(
+        `Razorpay refund failed (${res.status}): ${errBody.slice(0, 200)}`,
+        { code: 'RAZORPAY_REFUND_FAILED', statusCode: 502, retryable: res.status >= 500 },
+      );
+    }
+
+    const data = (await res.json()) as { id: string; status: string };
+
+    return {
+      providerRefundId: data.id,
+      status: data.status === 'processed' ? 'processed' : 'pending',
+    };
   }
 }
 

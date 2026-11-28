@@ -588,6 +588,13 @@ export function CreateWizardClient({
         remainingCredits?: number;
         error?: string;
       };
+      if (res.status === 401 && supabaseConfigured) {
+        openAuthModal({
+          reason: 'Sign in or save your draft first to generate AI greeting suggestions.',
+          draftToken: draftToken || undefined,
+        });
+        return;
+      }
       if (!res.ok || !data.message) {
         throw new Error(data.error || 'Unable to generate message right now.');
       }

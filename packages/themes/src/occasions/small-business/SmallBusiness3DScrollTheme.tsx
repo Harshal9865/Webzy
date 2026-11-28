@@ -120,12 +120,12 @@ interface PrismCardItem {
 }
 
 const SAMPLE_PHOTOS: readonly string[] = [
-  'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=900&q=80',
-  'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=900&q=80',
+  '/templates/studio/atelier-hero.jpg',
+  '/templates/studio/craft-fluted.jpg',
+  '/templates/occasions/upgrades/city-window-dusk.jpg',
+  '/templates/occasions/portfolio/cover.jpg',
+  '/templates/creative/creatie-hills.jpg',
+  '/templates/occasions/small-business/cover.jpg',
 ];
 
 const DEFAULT_PRISM_ITEMS: readonly PrismCardItem[] = [

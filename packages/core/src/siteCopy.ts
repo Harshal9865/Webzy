@@ -400,8 +400,8 @@ const EN_SITE: SiteCopy = {
         body: 'Family and friends open your link directly from WhatsApp with no login required.',
       },
       {
-        title: 'Free 24-Hour Edits',
-        body: 'Fix any spelling mistake or update your message for free within 24 hours of publishing.',
+        title: 'Free 48-Hour Edits',
+        body: 'Fix any spelling mistake or update your message for free within 48 hours of publishing.',
       },
       {
         title: 'Instant GST Receipt',

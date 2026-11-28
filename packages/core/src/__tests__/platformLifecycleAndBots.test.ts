@@ -86,8 +86,8 @@ describe('@webzy/core platform lifecycle, bots, load & blackbox suite', () => {
     expect(lifecycle.canRestore).toBe(false);
   });
 
-  it('Bot 3 (Quarrel Delete + Grace Restore Buyer): soft-deletes, restores at Day 3, denied after Day 7 or moderation removal', () => {
-    expect(SITE_DELETE_GRACE_DAYS).toBe(7);
+  it('Bot 3 (Quarrel Delete + Grace Restore Buyer): soft-deletes, restores at Day 3 & Day 8, denied after Day 30 or moderation removal', () => {
+    expect(SITE_DELETE_GRACE_DAYS).toBe(30);
 
     const t0 = Date.UTC(2026, 10, 1, 10, 0, 0);
     const graceUntilIso = new Date(t0 + SITE_DELETE_GRACE_DAYS * DAY_MS).toISOString();
@@ -117,7 +117,7 @@ describe('@webzy/core platform lifecycle, bots, load & blackbox suite', () => {
     expect(atDay3.isSoftDeleted).toBe(true);
     expect(atDay3.canSoftDelete).toBe(false);
     expect(atDay3.canRestore).toBe(true);
-    expect(atDay3.graceRemainingDays).toBeGreaterThanOrEqual(4);
+    expect(atDay3.graceRemainingDays).toBeGreaterThanOrEqual(27);
 
     const atDay8 = evaluateSiteDeletionAndRestore({
       status: 'hidden',
@@ -128,8 +128,20 @@ describe('@webzy/core platform lifecycle, bots, load & blackbox suite', () => {
       nowMs: t0 + 8 * DAY_MS,
     });
     expect(atDay8.isSoftDeleted).toBe(true);
-    expect(atDay8.canRestore).toBe(false);
-    expect(atDay8.reason).toMatch(/restore window.*expired/i);
+    expect(atDay8.canRestore).toBe(true);
+    expect(atDay8.graceRemainingDays).toBeGreaterThanOrEqual(22);
+
+    const atDay31 = evaluateSiteDeletionAndRestore({
+      status: 'hidden',
+      deletedAt: deletedAtIso,
+      deleteGraceUntil: graceUntilIso,
+      expiresAt: normalExpiryIso,
+      isLifetime: false,
+      nowMs: t0 + 31 * DAY_MS,
+    });
+    expect(atDay31.isSoftDeleted).toBe(true);
+    expect(atDay31.canRestore).toBe(false);
+    expect(atDay31.reason).toMatch(/restore window.*expired/i);
 
     const moderated = evaluateSiteDeletionAndRestore({
       status: 'removed',

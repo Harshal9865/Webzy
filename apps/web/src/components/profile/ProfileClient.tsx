@@ -1083,12 +1083,14 @@ export function ProfileClient({
                 Cookie Preferences
               </button>
               {profile.role === 'admin' ? (
-                <Link
-                  href="/admin"
+                <a
+                  href={process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:3001'}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex h-8 items-center rounded-full bg-webzy-ink px-3 text-[11px] font-bold text-white hover:bg-webzy-ink/90"
                 >
                   Admin Console →
-                </Link>
+                </a>
               ) : null}
             </div>
           </div>
