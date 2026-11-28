@@ -19,42 +19,30 @@ interface HomeClientProps {
 
 const HERO_COPY_BY_LANG = {
   en: {
-    headline: 'Custom gift websites & digital invites.',
-    sub: 'Personalize in 2 mins. Share one WhatsApp link.',
-    browseAll: (minPrice: number) => `Browse all · ₹${minPrice}+`,
-    weddingsBtn: 'Weddings · ₹499',
-    liveDemoHeading: 'Tap to test a live website',
-    liveDemoSub: 'See what your receiver opens — zero app or login.',
+    headline: 'Personal websites you gift as a WhatsApp link.',
+    sub: (minPrice: number) => `Customize in 2 mins · From ₹${minPrice} · No app needed`,
+    desktopPrimary: 'Explore themes',
+    desktopSecondary: 'Wedding Suites →',
+    browseAll: 'Browse all themes →',
+    browseWeddings: 'Explore all wedding suites →',
   },
   hinglish: {
-    headline: 'Custom gift websites & digital invites.',
-    sub: '2 min mein customize karo. WhatsApp par link bhejo.',
-    browseAll: (minPrice: number) => `Sab themes · ₹${minPrice}+`,
-    weddingsBtn: 'Weddings · ₹499',
-    liveDemoHeading: 'Live website tap karke dekhein',
-    liveDemoSub: 'Receiver bina kisi app ya login ke turant kholta hai.',
+    headline: 'Personal websites jo aap WhatsApp link se gift karein.',
+    sub: (minPrice: number) => `2 min mein customize · ₹${minPrice} se shuru · No app needed`,
+    desktopPrimary: 'Explore themes',
+    desktopSecondary: 'Wedding Suites →',
+    browseAll: 'Sabhi themes dekhein →',
+    browseWeddings: 'Sabhi wedding suites dekhein →',
   },
   hi: {
-    headline: 'कस्टम गिफ्ट वेबसाइट और डिजिटल निमंत्रण।',
-    sub: '2 मिनट में सजाएँ। एक WhatsApp लिंक भेजें।',
-    browseAll: (minPrice: number) => `सभी थीम · ₹${minPrice}+`,
-    weddingsBtn: 'विवाह · ₹499',
-    liveDemoHeading: 'लाइव वेबसाइट टैप करके देखें',
-    liveDemoSub: 'बिना किसी ऐप या लॉगिन के सीधे फ़ोन पर खुलती है।',
+    headline: 'पर्सनल वेबसाइट जिन्हें आप WhatsApp लिंक से गिफ्ट करें।',
+    sub: (minPrice: number) => `2 मिनट में तैयार · ₹${minPrice} से शुरू · कोई ऐप नहीं`,
+    desktopPrimary: 'थीम देखें',
+    desktopSecondary: 'विवाह सूट्स →',
+    browseAll: 'सभी थीम देखें →',
+    browseWeddings: 'सभी विवाह सूट्स देखें →',
   },
 } as const;
-
-const DIRECT_HERO_ART: Record<string, string> = {
-  'wedding-emerald-01': '/templates/wedding-emerald-01/art/jharokha-scene-wide.jpg',
-  'birthday-confetti-01': '/templates/occasions/birthday-confetti/cover.jpg',
-  'will-you-01': '/templates/occasions/will-you/velvet-envelope-art.jpg',
-  'maan-jao-01': '/templates/occasions/maan-jao/warm-rain-chai-art.jpg',
-  'birthday-ashirwad-01': '/templates/occasions/birthday-ashirwad/courtyard-diya-art.jpg',
-  'travel-voyage-01': '/templates/travel/jaipur-slices.jpg',
-  'cafe-artisan-01': '/templates/cafe/maison-rouge.jpg',
-  'our-timeline-01': '/templates/occasions/our-timeline/scene.jpg',
-  'creative-voxel-01': '/templates/creative/creatie-hills.jpg',
-};
 
 const HERO_DEMO_IDS = [
   { id: 'birthday-confetti-01', shortLabel: 'Birthday' },
@@ -63,21 +51,30 @@ const HERO_DEMO_IDS = [
   { id: 'wedding-emerald-01', shortLabel: 'Royal Vivah' },
 ] as const;
 
-const FEATURED_HOME_IDS = [
-  'birthday-confetti-01',
+const POPULAR_HOME_IDS = [
   'will-you-01',
+  'wedding-emerald-01',
+  'birthday-confetti-01',
+  'maan-jao-01',
   'birthday-ashirwad-01',
-  'our-timeline-01',
   'travel-voyage-01',
   'cafe-artisan-01',
+  'our-timeline-01',
   'creative-voxel-01',
-  'make-them-smile-01',
 ] as const;
 
-type HomeFilterId = 'featured' | 'birthday' | 'love' | 'business' | 'travel' | 'portfolio';
+type HomeFilterId =
+  | 'popular'
+  | 'wedding'
+  | 'birthday'
+  | 'love'
+  | 'travel'
+  | 'business'
+  | 'portfolio';
 
 const HOME_FILTER_TABS: ReadonlyArray<{ id: HomeFilterId; label: string }> = [
-  { id: 'featured', label: 'Popular' },
+  { id: 'popular', label: 'Popular' },
+  { id: 'wedding', label: 'Weddings' },
   { id: 'birthday', label: 'Birthdays' },
   { id: 'love', label: 'Love & Care' },
   { id: 'travel', label: 'Travel' },
@@ -107,7 +104,7 @@ export function HomeClient({ themes }: HomeClientProps) {
   const [heroThemeId, setHeroThemeId] = useState<string>(
     () => heroCandidates[0]?.theme.id ?? themes[0]?.id ?? '',
   );
-  const [activeCategory, setActiveCategory] = useState<HomeFilterId>('featured');
+  const [activeCategory, setActiveCategory] = useState<HomeFilterId>('popular');
 
   const sampleTheme = useMemo(
     () =>
@@ -117,26 +114,24 @@ export function HomeClient({ themes }: HomeClientProps) {
     [heroCandidates, heroThemeId, themes],
   );
 
-  const nonWeddingThemes = useMemo(
-    () => themes.filter((t) => t.occasion !== 'wedding'),
-    [themes],
-  );
-
   const lowestReadyMadePrice = useMemo(() => {
-    const prices = nonWeddingThemes.map((t) => t.price.base);
+    const prices = themes.filter((t) => t.occasion !== 'wedding').map((t) => t.price.base);
     return prices.length > 0 ? Math.min(...prices) : 49;
-  }, [nonWeddingThemes]);
+  }, [themes]);
 
   const visibleThemes = useMemo(() => {
-    if (activeCategory === 'featured') {
-      const byId = new Map(nonWeddingThemes.map((t) => [t.id, t]));
+    if (activeCategory === 'popular') {
+      const byId = new Map(themes.map((t) => [t.id, t]));
       const picked: ThemeManifest[] = [];
-      for (const id of FEATURED_HOME_IDS) {
+      for (const id of POPULAR_HOME_IDS) {
         const item = byId.get(id);
-        if (item) picked.push(item);
+        if (item) {
+          picked.push(item);
+          if (picked.length >= 8) break;
+        }
       }
       if (picked.length < 8) {
-        for (const item of nonWeddingThemes) {
+        for (const item of themes) {
           if (!picked.some((p) => p.id === item.id)) {
             picked.push(item);
             if (picked.length >= 8) break;
@@ -147,63 +142,27 @@ export function HomeClient({ themes }: HomeClientProps) {
     }
 
     if (activeCategory === 'love') {
-      return nonWeddingThemes.filter(
+      return themes.filter(
         (t) => t.occasion === 'love' || t.occasion === 'anniversary' || t.occasion === 'family',
       );
     }
 
-    return nonWeddingThemes.filter((t) => t.occasion === activeCategory);
-  }, [nonWeddingThemes, activeCategory]);
+    return themes.filter((t) => t.occasion === activeCategory);
+  }, [themes, activeCategory]);
 
   const availableTabs = useMemo(
     () =>
       HOME_FILTER_TABS.filter((tab) => {
-        if (tab.id === 'featured') return true;
+        if (tab.id === 'popular') return true;
         if (tab.id === 'love') {
-          return nonWeddingThemes.some(
+          return themes.some(
             (t) => t.occasion === 'love' || t.occasion === 'anniversary' || t.occasion === 'family',
           );
         }
-        return nonWeddingThemes.some((t) => t.occasion === tab.id);
+        return themes.some((t) => t.occasion === tab.id);
       }),
-    [nonWeddingThemes],
+    [themes],
   );
-
-  const mobileShowcaseCards = useMemo(() => {
-    const preferredOrder = [
-      'will-you-01',
-      'birthday-confetti-01',
-      'maan-jao-01',
-      'wedding-emerald-01',
-      'travel-voyage-01',
-      'cafe-artisan-01',
-      'birthday-ashirwad-01',
-    ];
-    const byId = new Map(themes.map((t) => [t.id, t]));
-    const cards: Array<{
-      id: string;
-      href: string;
-      title: string;
-      tag: string;
-      price: number;
-      art: string;
-    }> = [];
-
-    for (const id of preferredOrder) {
-      const t = byId.get(id);
-      if (!t) continue;
-      cards.push({
-        id: t.id,
-        href: t.occasion === 'wedding' ? '/weddings' : `/themes/${t.id}`,
-        title: t.occasion === 'wedding' ? 'Royal Wedding Suites' : pickLocalizedText(t.name, language),
-        tag: t.occasion === 'wedding' ? '6 Suites' : t.occasion,
-        price: t.price.base,
-        art: DIRECT_HERO_ART[t.id] || '/templates/occasions/birthday-confetti/cover.jpg',
-      });
-      if (cards.length >= 6) break;
-    }
-    return cards;
-  }, [themes, language]);
 
   const sampleDemoHref = sampleTheme
     ? sampleTheme.occasion === 'wedding'
@@ -219,64 +178,31 @@ export function HomeClient({ themes }: HomeClientProps) {
 
   return (
     <div className="bg-white text-webzy-ink">
-      {/* 1. Straightforward Hero: Direct Visual Products Above the Fold on Mobile, Split Live Stage on Desktop */}
-      <section className="relative overflow-hidden border-b border-webzy-ink/[0.06] bg-gradient-to-b from-[#FFF8FA] via-[#FEFDFB] to-white">
-        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-6 px-4 pb-6 pt-4 sm:px-6 sm:pb-10 sm:pt-8 lg:grid-cols-12 lg:gap-12 lg:py-14">
-          {/* Left / Top: Crisp, Instant Value Proposition */}
+      {/* 1. Storefront-First Header (Compact on Mobile, Split Live Preview on Desktop) */}
+      <section className="relative overflow-hidden bg-gradient-to-b from-[#FFF8FA] via-[#FEFDFB] to-white lg:border-b lg:border-webzy-ink/[0.06]">
+        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-6 px-4 pb-2 pt-5 sm:px-6 sm:pt-7 lg:grid-cols-12 lg:gap-12 lg:py-14">
           <div className="text-left lg:col-span-6">
-            <h1 className="font-heading text-[26px] font-bold leading-[1.12] tracking-tight text-webzy-ink sm:text-4xl lg:text-[52px]">
+            <h1 className="font-heading text-[26px] font-bold leading-[1.13] tracking-tight text-webzy-ink sm:text-4xl lg:text-[52px]">
               {heroCopy.headline}
             </h1>
 
-            <p className="mt-2 max-w-md text-[13.5px] leading-snug text-webzy-ink/65 sm:mt-3.5 sm:text-base lg:text-lg">
-              {heroCopy.sub}
+            <p className="mt-2 text-[13px] font-medium leading-snug text-webzy-ink/60 sm:mt-3 sm:text-base lg:text-lg">
+              {heroCopy.sub(lowestReadyMadePrice)}
             </p>
 
-            {/* Mobile-Only Direct Product Strip — Visible Immediately Above the Fold */}
-            <div className="-mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1.5 scrollbar-none lg:hidden">
-              {mobileShowcaseCards.map((card, idx) => (
-                <Link
-                  key={card.id}
-                  href={card.href}
-                  className="group relative w-[168px] shrink-0 snap-start overflow-hidden rounded-2xl border border-webzy-ink/[0.09] bg-white shadow-2xs transition active:scale-[0.98]"
-                >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={card.art}
-                      alt={card.title}
-                      loading={idx < 3 ? 'eager' : 'lazy'}
-                      className="h-full w-full object-cover"
-                    />
-                    <span className="absolute right-2 top-2 rounded-full bg-white/95 px-2 py-0.5 font-tabular text-[11px] font-extrabold text-webzy-ink shadow-xs">
-                      ₹{card.price}
-                    </span>
-                  </div>
-                  <div className="px-2.5 py-2">
-                    <p className="truncate font-heading text-xs font-bold text-webzy-ink">
-                      {card.title}
-                    </p>
-                    <p className="mt-0.5 text-[10.5px] font-semibold capitalize text-webzy-primary">
-                      {card.tag} · Customize →
-                    </p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-
-            {/* Compact Single-Row Action Bar (Never Stacks on Mobile) */}
-            <div className="mt-4 flex items-center gap-2 sm:mt-6 sm:gap-3">
+            {/* Desktop-only action buttons (Mobile jumps straight to pills + product grid below) */}
+            <div className="mt-7 hidden flex-wrap items-center gap-3 lg:flex">
               <Link
                 href="/themes"
-                className="btn-spring inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full bg-webzy-primary px-4 text-xs font-bold text-white shadow-btn-primary transition hover:opacity-95 sm:min-h-[48px] sm:flex-initial sm:px-7 sm:text-sm"
+                className="btn-spring inline-flex min-h-[48px] items-center justify-center rounded-full bg-webzy-primary px-7 text-sm font-bold text-white shadow-btn-primary transition hover:opacity-95"
               >
-                {heroCopy.browseAll(lowestReadyMadePrice)}
+                {heroCopy.desktopPrimary}
               </Link>
               <Link
                 href="/weddings"
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full border border-webzy-ink/15 bg-white px-4 text-xs font-bold text-webzy-ink transition hover:border-webzy-primary/40 hover:text-webzy-primary sm:min-h-[48px] sm:px-5 sm:text-sm"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-webzy-ink/15 bg-white px-5 text-sm font-semibold text-webzy-ink transition hover:border-webzy-primary/40 hover:text-webzy-primary"
               >
-                {heroCopy.weddingsBtn}
+                {heroCopy.desktopSecondary}
               </Link>
             </div>
           </div>
@@ -351,24 +277,25 @@ export function HomeClient({ themes }: HomeClientProps) {
         </div>
       </section>
 
-      {/* 2. Unified Product Showcase (Filterable Occasion Grid) */}
-      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14">
-        <div className="flex items-end justify-between gap-3">
+      {/* 2. Immediate Unified Product Catalog (Starts Inside First Mobile Viewport) */}
+      <section className="mx-auto max-w-6xl px-4 pb-12 pt-3 sm:px-6 sm:pb-16 lg:pt-14">
+        <div className="hidden items-end justify-between gap-4 lg:flex">
           <div>
-            <h2 className="font-heading text-xl font-bold tracking-tight text-webzy-ink sm:text-3xl">
+            <h2 className="font-heading text-3xl font-bold tracking-tight text-webzy-ink">
               {site.home.chooseCelebrationTitle}
             </h2>
+            <p className="mt-1 text-sm text-webzy-ink/60">{copy.featuredSubtitle}</p>
           </div>
           <Link
-            href="/themes"
-            className="inline-flex min-h-[36px] shrink-0 items-center text-xs font-bold text-webzy-primary hover:underline sm:text-sm"
+            href={activeCategory === 'wedding' ? '/weddings' : '/themes'}
+            className="inline-flex min-h-[40px] shrink-0 items-center text-sm font-semibold text-webzy-primary hover:underline"
           >
-            See all →
+            {activeCategory === 'wedding' ? heroCopy.browseWeddings : heroCopy.browseAll}
           </Link>
         </div>
 
-        {/* Clean Category Filter Pills */}
-        <div className="-mx-4 mt-3.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:mt-5 sm:gap-2 sm:px-0">
+        {/* Clean Single-Tap Occasion Filter Pills */}
+        <div className="-mx-4 flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:gap-2 sm:px-0 lg:mt-5">
           {availableTabs.map((tab) => {
             const active = activeCategory === tab.id;
             return (
@@ -389,89 +316,23 @@ export function HomeClient({ themes }: HomeClientProps) {
           })}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+        {/* Direct 2-Column Mobile / 4-Column Desktop Product Grid */}
+        <div className="mt-3.5 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
           {visibleThemes.map((theme, idx) => (
             <ThemeCard key={theme.id} theme={theme} priority={idx < 4} />
           ))}
         </div>
+
+        {/* Single Clean Footer Action After Scanning Products */}
+        <div className="mt-7 flex justify-center">
+          <Link
+            href={activeCategory === 'wedding' ? '/weddings' : '/themes'}
+            className="btn-spring inline-flex min-h-[44px] items-center justify-center rounded-full border border-webzy-ink/15 bg-white px-6 text-xs font-bold text-webzy-ink transition hover:border-webzy-primary hover:text-webzy-primary sm:text-sm"
+          >
+            {activeCategory === 'wedding' ? heroCopy.browseWeddings : heroCopy.browseAll}
+          </Link>
+        </div>
       </section>
-
-      {/* Mobile-Only Interactive Demo Stage (Cleanly Below Product Cards) */}
-      {sampleTheme ? (
-        <section className="border-t border-webzy-ink/[0.06] bg-[#FFFDFB] px-4 py-9 lg:hidden">
-          <div className="mx-auto max-w-md">
-            <h2 className="text-center font-heading text-xl font-bold text-webzy-ink">
-              {heroCopy.liveDemoHeading}
-            </h2>
-            <p className="mt-1 text-center text-xs text-webzy-ink/60">
-              {heroCopy.liveDemoSub}
-            </p>
-
-            {heroCandidates.length > 1 ? (
-              <div
-                role="tablist"
-                aria-label="Switch mobile live sample"
-                className="mx-auto mt-4 flex w-fit max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-full border border-webzy-ink/[0.08] bg-white p-1 shadow-2xs scrollbar-none"
-              >
-                {heroCandidates.map((entry) => {
-                  const active = sampleTheme.id === entry.theme.id;
-                  return (
-                    <button
-                      key={`mob-${entry.theme.id}`}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setHeroThemeId(entry.theme.id)}
-                      className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition ${
-                        active
-                          ? 'bg-webzy-ink text-white'
-                          : 'text-webzy-ink/65 hover:text-webzy-ink'
-                      }`}
-                    >
-                      {entry.shortLabel}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            <div className="mt-3">
-              <AdaptivePreviewStage
-                title={pickLocalizedText(sampleTheme.name, language)}
-                caption={copy.hero.sampleLabel}
-                accentColor={sampleTheme.palette.primary || '#E11D63'}
-                externalFullScreenHref={sampleDemoHref}
-                mobileHeightClassName="h-[370px]"
-                fullscreenChildren={
-                  <ThemeRenderer
-                    key={`mob-fs-${sampleTheme.id}-${language}`}
-                    manifest={sampleTheme}
-                    language={language}
-                    watermarked
-                  />
-                }
-              >
-                <ThemeRenderer
-                  key={`mob-inline-${sampleTheme.id}-${language}`}
-                  manifest={sampleTheme}
-                  language={language}
-                  watermarked
-                />
-              </AdaptivePreviewStage>
-
-              <div className="mt-3 flex items-center justify-center gap-4 text-xs font-semibold">
-                <Link href={sampleDemoHref} className="text-webzy-ink/65 hover:text-webzy-primary">
-                  Open full preview
-                </Link>
-                <span className="text-webzy-ink/20" aria-hidden="true">·</span>
-                <Link href={sampleCreateHref} className="text-webzy-primary hover:underline">
-                  Personalize this →
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-      ) : null}
 
       {/* 3. Minimal Editorial "How It Works" */}
       <section
@@ -512,7 +373,6 @@ export function HomeClient({ themes }: HomeClientProps) {
       {/* 4. Two Focused Pathways: Royal Weddings & Custom Made Studio */}
       <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {/* Royal Weddings Card */}
           <Link
             href="/weddings"
             className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#C9A243]/35 bg-[#FBF7EE] p-6 transition hover:-translate-y-0.5 hover:shadow-md sm:p-8"
@@ -544,7 +404,6 @@ export function HomeClient({ themes }: HomeClientProps) {
             </span>
           </Link>
 
-          {/* Custom Made Studio Card */}
           <Link
             href="/studio"
             className="group relative flex flex-col justify-between overflow-hidden rounded-3xl bg-[#1A1614] p-6 text-white transition hover:-translate-y-0.5 hover:shadow-md sm:p-8"
