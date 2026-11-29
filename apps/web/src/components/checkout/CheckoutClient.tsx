@@ -24,7 +24,64 @@ import {
   isBrowserSupabaseConfigured,
 } from '../../../../../infra/supabase/browser';
 import { useAuth } from '../auth/AuthProvider';
+import { GoogleOAuthButton } from '../auth/GoogleOAuthButton';
 import { useLanguage } from '../shell/LanguageProvider';
+
+interface RazorpayHandlerResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayCheckoutOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  handler: (response: RazorpayHandlerResponse) => void;
+  prefill?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  theme?: {
+    color?: string;
+  };
+  modal?: {
+    ondismiss?: () => void;
+  };
+}
+
+interface RazorpayInstance {
+  open: () => void;
+  on: (event: string, cb: (resp: { error?: { description?: string } }) => void) => void;
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  const win = window as unknown as { Razorpay?: new (opts: RazorpayCheckoutOptions) => RazorpayInstance };
+  if (win.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+}
 
 interface CheckoutClientProps {
   theme: ThemeManifest;
@@ -436,6 +493,12 @@ export function CheckoutClient({
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
+        orderId?: string;
+        provider?: 'mock' | 'razorpay';
+        providerOrderId?: string;
+        amountPaise?: number;
+        currency?: string;
+        razorpayKeyId?: string;
         redirectUrl?: string;
         error?: string;
         code?: string;
@@ -445,7 +508,93 @@ export function CheckoutClient({
         setErrorMsg('Your session expired. Please sign in above to continue.');
         return;
       }
-      if (!res.ok || !data.redirectUrl) {
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not start payment. Please retry.');
+      }
+
+      if (data.provider === 'razorpay' && data.providerOrderId && data.razorpayKeyId && data.orderId) {
+        const scriptLoaded = await loadRazorpayCheckoutScript();
+        const win = window as unknown as {
+          Razorpay?: new (opts: RazorpayCheckoutOptions) => RazorpayInstance;
+        };
+        if (!scriptLoaded || !win.Razorpay) {
+          throw new Error('Could not load Razorpay Checkout. Check your internet connection and retry.');
+        }
+
+        const rzp = new win.Razorpay({
+          key: data.razorpayKeyId,
+          amount: data.amountPaise ?? pricing.totalPaise,
+          currency: data.currency || 'INR',
+          name: 'Webzy',
+          description: `${pickLocalizedText(theme.name, language)} Celebration Page`,
+          order_id: data.providerOrderId,
+          prefill: {
+            name: fullName.trim(),
+            email: clientProfile?.email || undefined,
+            contact: phone.trim() || undefined,
+          },
+          theme: {
+            color: '#9F1239',
+          },
+          modal: {
+            ondismiss: () => {
+              setSubmitting(false);
+              setErrorMsg('Payment window closed. Your draft is saved safely — retry whenever ready.');
+            },
+          },
+          handler: async (rzpRes) => {
+            try {
+              const verifyRes = await fetch('/api/payments/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  orderId: data.orderId,
+                  providerOrderId: rzpRes.razorpay_order_id,
+                  providerPaymentId: rzpRes.razorpay_payment_id,
+                  signature: rzpRes.razorpay_signature,
+                }),
+              });
+              const verifyData = (await verifyRes.json().catch(() => ({}))) as {
+                ok?: boolean;
+                redirectUrl?: string;
+                error?: string;
+              };
+              if (!verifyRes.ok) {
+                throw new Error(
+                  verifyData.error || 'Payment received, verifying with bank. Check My Orders shortly.',
+                );
+              }
+              try {
+                window.localStorage.removeItem('webzy_preferred_addons');
+              } catch {
+                // Ignore storage errors
+              }
+              window.dispatchEvent(new Event('webzy_orders_updated'));
+              router.push(verifyData.redirectUrl || `/success/${data.orderId}`);
+            } catch (verifyErr) {
+              setSubmitting(false);
+              setErrorMsg(
+                verifyErr instanceof Error
+                  ? verifyErr.message
+                  : 'Payment confirmation delayed. Please check My Orders.',
+              );
+            }
+          },
+        });
+
+        rzp.on('payment.failed', (failure) => {
+          setSubmitting(false);
+          setErrorMsg(
+            failure.error?.description ||
+              'Payment could not be completed. Please try UPI, card, or another method.',
+          );
+        });
+
+        rzp.open();
+        return;
+      }
+
+      if (!data.redirectUrl) {
         throw new Error(data.error || 'Could not start payment. Please retry.');
       }
       redirecting = true;
@@ -495,7 +644,22 @@ export function CheckoutClient({
             Works with any email address. Your draft is saved and ready to publish as soon as you sign in.
           </p>
 
-          <div className="mt-5 grid max-w-md grid-cols-2 rounded-2xl border border-webzy-tint bg-webzy-surface/60 p-1">
+          <div className="mt-5 max-w-md space-y-3">
+            <GoogleOAuthButton
+              supabaseConfigured={supabaseConfigured}
+              nextPath={`/checkout?draft=${encodeURIComponent(draftToken)}`}
+              draftToken={draftToken}
+              disabled={authBusy}
+              onError={(msg) => setAuthError(msg)}
+            />
+            <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-webzy-ink/45">
+              <span className="h-px flex-1 bg-webzy-tint" />
+              <span>or use email</span>
+              <span className="h-px flex-1 bg-webzy-tint" />
+            </div>
+          </div>
+
+          <div className="mt-4 grid max-w-md grid-cols-2 rounded-2xl border border-webzy-tint bg-webzy-surface/60 p-1">
             <button
               type="button"
               onClick={() => {

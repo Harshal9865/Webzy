@@ -7,6 +7,7 @@ import {
   getSupabaseBrowserClient,
   isBrowserSupabaseConfigured,
 } from '../../../../../infra/supabase/browser';
+import { GoogleOAuthButton } from './GoogleOAuthButton';
 
 export interface AuthModalProps {
   isOpen: boolean;
@@ -422,6 +423,27 @@ export function AuthModal({
               className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-900"
             >
               {errorMessage}
+            </div>
+          ) : null}
+
+          {mode === 'signin' || mode === 'signup' ? (
+            <div className="mt-3.5 space-y-2.5">
+              <GoogleOAuthButton
+                supabaseConfigured={supabaseConfigured}
+                nextPath={
+                  typeof window !== 'undefined'
+                    ? `${window.location.pathname}${window.location.search}`
+                    : '/orders'
+                }
+                draftToken={draftToken}
+                disabled={busy}
+                onError={(msg) => setErrorMessage(msg)}
+              />
+              <div className="flex items-center gap-2.5 text-[10px] font-semibold uppercase tracking-wider text-webzy-ink/45">
+                <span className="h-px flex-1 bg-webzy-tint" />
+                <span>or with email</span>
+                <span className="h-px flex-1 bg-webzy-tint" />
+              </div>
             </div>
           ) : null}
 

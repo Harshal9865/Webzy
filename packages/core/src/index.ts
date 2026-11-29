@@ -8,3 +8,4 @@ export * from './pricing';
 export * from './auth';
 export * from './scamFilter';
 export * from './aiTemplates';
+export * from './privacy';

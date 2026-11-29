@@ -4,6 +4,7 @@ import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
 import { getSiteCopy } from '@webzy/core';
 import { useLanguage } from '../shell/LanguageProvider';
+import { TurnstileWidget } from '../security/TurnstileWidget';
 
 interface CustomRequestClientProps {
   defaultName?: string;
@@ -46,6 +47,7 @@ export function CustomRequestClient({
   const [targetDate, setTargetDate] = useState('');
   const [referenceUrl, setReferenceUrl] = useState('');
   const [brief, setBrief] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -79,6 +81,7 @@ export function CustomRequestClient({
           targetDate,
           referenceUrl,
           brief,
+          turnstileToken: turnstileToken || undefined,
         }),
       });
       const data = (await res.json()) as { ok?: boolean; requestId?: string; error?: string };
@@ -283,6 +286,8 @@ export function CustomRequestClient({
                 />
                 <p className="mt-1 text-[11px] text-webzy-ink/60">{brief.length}/1000 characters</p>
               </div>
+
+              <TurnstileWidget onToken={setTurnstileToken} />
 
               {errorMsg ? (
                 <div

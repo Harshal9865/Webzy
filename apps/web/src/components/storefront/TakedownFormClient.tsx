@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { TurnstileWidget } from '../security/TurnstileWidget';
 
 interface TakedownFormClientProps {
   grievanceEmail: string;
@@ -12,6 +13,7 @@ export function TakedownFormClient({ grievanceEmail }: TakedownFormClientProps) 
   const [reporterEmail, setReporterEmail] = useState('');
   const [category, setCategory] = useState('privacy');
   const [details, setDetails] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ id: string; autoHidden: boolean } | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -30,6 +32,7 @@ export function TakedownFormClient({ grievanceEmail }: TakedownFormClientProps) 
           reporterEmail,
           category,
           details,
+          turnstileToken: turnstileToken || undefined,
         }),
       });
       const data = (await res.json()) as {
@@ -151,6 +154,8 @@ export function TakedownFormClient({ grievanceEmail }: TakedownFormClientProps) 
               className="mt-1 w-full rounded-xl border border-webzy-tint bg-webzy-surface/40 p-3.5 text-sm text-webzy-ink"
             />
           </div>
+
+          <TurnstileWidget onToken={setTurnstileToken} />
 
           {errorMsg ? (
             <div

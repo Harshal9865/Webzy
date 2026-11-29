@@ -138,12 +138,12 @@ export function ProfileClient({
 
   const filteredDrafts = draftSearch.trim()
     ? draftItems.filter((d) => {
-        const q = draftSearch.trim().toLowerCase();
-        return (
-          formatThemeLabel(d.themeId).toLowerCase().includes(q) ||
-          (d.receiverName || '').toLowerCase().includes(q)
-        );
-      })
+      const q = draftSearch.trim().toLowerCase();
+      return (
+        formatThemeLabel(d.themeId).toLowerCase().includes(q) ||
+        (d.receiverName || '').toLowerCase().includes(q)
+      );
+    })
     : draftItems;
   const visibleDrafts =
     showAllDrafts || draftSearch.trim().length > 0
@@ -152,13 +152,13 @@ export function ProfileClient({
 
   const filteredRequests = requestSearch.trim()
     ? customRequests.filter((r) => {
-        const q = requestSearch.trim().toLowerCase();
-        return (
-          r.occasion.toLowerCase().includes(q) ||
-          r.status.toLowerCase().includes(q) ||
-          r.budgetTier.toLowerCase().includes(q)
-        );
-      })
+      const q = requestSearch.trim().toLowerCase();
+      return (
+        r.occasion.toLowerCase().includes(q) ||
+        r.status.toLowerCase().includes(q) ||
+        r.budgetTier.toLowerCase().includes(q)
+      );
+    })
     : customRequests;
   const visibleRequests =
     showAllRequests || requestSearch.trim().length > 0
@@ -260,6 +260,13 @@ export function ProfileClient({
   const [isPurging, setIsPurging] = useState(false);
   const [purgeNotice, setPurgeNotice] = useState<string | null>(null);
   const [purgeError, setPurgeError] = useState<string | null>(null);
+  const [isExportingData, setIsExportingData] = useState(false);
+
+  // DPDP Account Deletion State
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null);
 
   // Set / Change Password State
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -401,27 +408,98 @@ export function ProfileClient({
     }
   }
 
-  function handleDownloadData() {
+  async function handleDownloadData() {
+    setIsExportingData(true);
+    setPurgeError(null);
     const safeId = (profile.id || 'account').slice(0, 8);
-    const dataObj = {
-      profile: {
-        ...profile,
-        full_name: fullName.trim(),
-        phone: phone.trim(),
-      },
-      consentRecordsCount,
-      exportTimestamp: new Date().toISOString(),
-      governingLaw: 'Digital Personal Data Protection Act 2023 (DPDP), India',
-    };
-    const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `webzy-user-data-${safeId}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const res = await fetch('/api/privacy/export', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `webzy-dpdp-export-${safeId}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setPurgeNotice('Your full DPDP account archive has been downloaded.');
+        return;
+      }
+
+      if (res.status !== 503) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || 'Unable to export account data.');
+      }
+
+      // Fallback summary only when database export service is unavailable
+      const fallbackObj = {
+        profile: {
+          ...profile,
+          full_name: fullName.trim(),
+          phone: phone.trim(),
+        },
+        consentRecordsCount,
+        exportTimestamp: new Date().toISOString(),
+        governingLaw: 'Digital Personal Data Protection Act 2023 (DPDP), India',
+        legalNotice: 'DRAFT — VERIFY WITH LAWYER / CA',
+      };
+      const blob = new Blob([JSON.stringify(fallbackObj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `webzy-user-data-${safeId}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setPurgeError(err instanceof Error ? err.message : 'Unable to export account data right now.');
+    } finally {
+      setIsExportingData(false);
+    }
+  }
+
+  async function handleDeleteAccount(e: React.FormEvent) {
+    e.preventDefault();
+    setDeleteAccountError(null);
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE MY ACCOUNT') {
+      setDeleteAccountError('Please type DELETE MY ACCOUNT exactly to confirm.');
+      return;
+    }
+
+    setDeletingAccount(true);
+    try {
+      const res = await fetch('/api/privacy/delete-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmText: deleteConfirmText.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not delete account right now.');
+      }
+
+      try {
+        await signOut();
+      } catch {
+        // Best-effort client state cleanup after server-side deletion
+      }
+      window.dispatchEvent(new Event('webzy_auth_updated'));
+      window.dispatchEvent(new Event('webzy_orders_updated'));
+      router.push('/');
+      router.refresh();
+    } catch (err) {
+      setDeleteAccountError(
+        err instanceof Error ? err.message : 'Unable to delete account right now.',
+      );
+      setDeletingAccount(false);
+    }
   }
 
   async function handleSignOut() {
@@ -743,11 +821,10 @@ export function ProfileClient({
             ) : (
               <>
                 <div
-                  className={`mt-4 space-y-2.5 ${
-                    showAllDrafts || draftSearch.trim().length > 0
+                  className={`mt-4 space-y-2.5 ${showAllDrafts || draftSearch.trim().length > 0
                       ? 'max-h-[380px] overflow-y-auto pr-1'
                       : ''
-                  }`}
+                    }`}
                 >
                   {visibleDrafts.map((draft) => {
                     const editHref = draft.themeId.startsWith('wedding-')
@@ -863,11 +940,10 @@ export function ProfileClient({
             ) : (
               <>
                 <div
-                  className={`mt-4 space-y-2.5 ${
-                    showAllRequests || requestSearch.trim().length > 0
+                  className={`mt-4 space-y-2.5 ${showAllRequests || requestSearch.trim().length > 0
                       ? 'max-h-[380px] overflow-y-auto pr-1'
                       : ''
-                  }`}
+                    }`}
                 >
                   {visibleRequests.map((req) => (
                     <div
@@ -983,13 +1059,14 @@ export function ProfileClient({
 
               <button
                 type="button"
+                disabled={isExportingData}
                 onClick={handleDownloadData}
-                className="btn-spring flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-webzy-tint bg-white text-xs font-bold text-webzy-ink hover:bg-webzy-surface"
+                className="btn-spring flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-webzy-tint bg-white text-xs font-bold text-webzy-ink hover:bg-webzy-surface disabled:opacity-50"
               >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                 </svg>
-                <span>Download my account details</span>
+                <span>{isExportingData ? 'Preparing export...' : 'Download my full DPDP data export'}</span>
               </button>
 
               <Link
@@ -998,6 +1075,67 @@ export function ProfileClient({
               >
                 <span>Report or request content removal</span>
               </Link>
+
+              {profile.role !== 'admin' ? (
+                <div className="pt-2 border-t border-webzy-tint/60">
+                  {!showDeleteAccount ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDeleteAccount(true);
+                        setDeleteAccountError(null);
+                      }}
+                      className="flex min-h-[36px] w-full items-center justify-center text-[11px] font-semibold text-red-700/85 hover:text-red-800 hover:underline"
+                    >
+                      Permanently delete my Webzy account
+                    </button>
+                  ) : (
+                    <form
+                      onSubmit={handleDeleteAccount}
+                      className="space-y-2.5 rounded-xl border border-red-200 bg-red-50/60 p-3 text-left"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-red-900">
+                          Delete Account (DPDP Right to Erasure)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowDeleteAccount(false);
+                            setDeleteConfirmText('');
+                            setDeleteAccountError(null);
+                          }}
+                          className="text-[11px] font-semibold text-red-900/70 hover:text-red-900"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-red-900/80">
+                        This permanently deletes your login, drafts, greeting pages, and uploaded
+                        photos. Anonymized GST/payment records without your name or email are kept for
+                        statutory compliance (DRAFT — VERIFY WITH LAWYER / CA).
+                      </p>
+                      <input
+                        type="text"
+                        value={deleteConfirmText}
+                        onChange={(e) => setDeleteConfirmText(e.target.value)}
+                        placeholder="Type DELETE MY ACCOUNT"
+                        className="min-h-[38px] w-full rounded-lg border border-red-200 bg-white px-3 text-xs text-webzy-ink outline-none focus:border-red-500"
+                      />
+                      {deleteAccountError ? (
+                        <p className="text-[11px] font-semibold text-red-800">{deleteAccountError}</p>
+                      ) : null}
+                      <button
+                        type="submit"
+                        disabled={deletingAccount}
+                        className="inline-flex min-h-[38px] w-full items-center justify-center rounded-xl bg-red-700 px-4 text-xs font-bold text-white hover:bg-red-800 disabled:opacity-50"
+                      >
+                        {deletingAccount ? 'Deleting account...' : 'Confirm Permanent Deletion'}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              ) : null}
             </div>
           </section>
 

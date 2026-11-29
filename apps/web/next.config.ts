@@ -5,11 +5,11 @@ const supabaseWsOrigin = supabaseOrigin.replace(/^http(s?):\/\//i, (_, s) => (s 
 
 const cspDirectives = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' ${supabaseOrigin} data: blob: https:`,
-  `connect-src 'self' ${supabaseOrigin} ${supabaseWsOrigin} wss://*.supabase.co https://api.razorpay.com https://lumberjack.razorpay.com`,
-  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+  `connect-src 'self' ${supabaseOrigin} ${supabaseWsOrigin} wss://*.supabase.co https://api.razorpay.com https://lumberjack.razorpay.com https://challenges.cloudflare.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io`,
+  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "object-src 'none'",
   "base-uri 'self'",

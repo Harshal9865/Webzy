@@ -36,4 +36,6 @@ A jargon-free reference explaining every technical, payment, security, database,
 - **`noindex, nofollow`:** HTTP header (`X-Robots-Tag`) telling Google and search engines not to index or show customers' private `/s/`, `/i/`, or `/account` pages in search results.
 - **PII Scrubbing:** Automatically replacing emails, phone numbers, secrets, and tokens with `[redacted]` before writing logs or sending errors to Sentry.
 - **Soft Delete & Grace Window:** Hiding a deleted page for 30 days (`SITE_DELETE_GRACE_DAYS`) before permanently wiping photos and content, preventing accidental data loss.
-- **DPDP Act 2023 / IT Rules / CERT-In:** India's digital privacy law (consent, user data erasure, 72-hour breach reporting), intermediary rules (timely takedowns & AI labels), and cybersecurity rules (6-hour incident reporting & 180-day logs).
+- **DPDP Act 2023 / IT Rules / CERT-In:** India's digital privacy law (consent, user data export, self-service account erasure while keeping anonymized GST/payment ledgers, 72-hour breach reporting), intermediary rules (timely takedowns & AI labels), and cybersecurity rules (6-hour incident reporting & 180-day logs).
+- **Google OAuth:** One-tap "Continue with Google" login via Supabase Auth so mobile users do not have to type passwords or wait for email links.
+- **Playwright (E2E Testing):** An automated Chrome robot that opens real Webzy pages on a mobile screen (`390×844`) over Slow-4G throttling and checks layout, forms, and security rules automatically.

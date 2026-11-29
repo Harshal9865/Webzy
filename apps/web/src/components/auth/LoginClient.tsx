@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { sanitizeRedirectPath } from '@webzy/core';
 import { getSupabaseBrowserClient } from '../../../../../infra/supabase/browser';
+import { GoogleOAuthButton } from './GoogleOAuthButton';
 
 interface LoginClientProps {
   supabaseConfigured: boolean;
@@ -404,6 +405,23 @@ export function LoginClient({
                 className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-red-900"
               >
                 {errorMessage}
+              </div>
+            ) : null}
+
+            {mode === 'signin' || mode === 'signup' ? (
+              <div className="mt-4 space-y-3">
+                <GoogleOAuthButton
+                  supabaseConfigured={supabaseConfigured}
+                  nextPath={safeNext}
+                  draftToken={draftToken}
+                  disabled={busy}
+                  onError={(msg) => setErrorMessage(msg)}
+                />
+                <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-webzy-ink/45">
+                  <span className="h-px flex-1 bg-webzy-tint" />
+                  <span>or continue with email</span>
+                  <span className="h-px flex-1 bg-webzy-tint" />
+                </div>
               </div>
             ) : null}
 
