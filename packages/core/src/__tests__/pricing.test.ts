@@ -6,6 +6,7 @@ import {
   formatInr,
   formatPaiseAsInr,
   getStorefrontCopy,
+  LIFETIME_FAIR_USE_STORAGE_BYTES,
   parseLanguageCode,
   STOREFRONT_VALIDITY_ADDON_IDS,
 } from '../index';
@@ -156,5 +157,6 @@ describe('@webzy/core Phase 1 & Phase 4 pricing + order state machine', () => {
     expect(lifetime.isLifetime).toBe(true);
     expect(lifetime.validAddonIds).toEqual(['lifetime']);
     expect(lifetime.addonsPaise).toBe(50000);
+    expect(LIFETIME_FAIR_USE_STORAGE_BYTES).toBe(12 * 1024 * 1024);
   });
 });
