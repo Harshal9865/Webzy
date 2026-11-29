@@ -77,8 +77,8 @@ export default function PrivacyPage() {
         </h2>
         <p>
           You may pause or soft-delete any published site anytime from <strong>My Orders</strong>.
-          Soft-deletion immediately hides the link and starts a 7-day restore grace window. After
-          that 7-day grace period—or 7 days after a non-lifetime link expires—all uploaded photos
+          Soft-deletion immediately hides the link and starts a 30-day restore grace window. After
+          that 30-day grace period—or 30 days after a non-lifetime link expires—all uploaded photos
           and personal message content are permanently purged. Active Lifetime Hosting ready-made
           pages remain stored until you delete them. Invoice and GST accounting records are retained
           as required under Indian tax law.

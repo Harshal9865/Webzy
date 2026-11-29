@@ -3,9 +3,11 @@ import type { NextConfig } from 'next';
 const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() || 'https://*.supabase.co';
 const supabaseWsOrigin = supabaseOrigin.replace(/^http(s?):\/\//i, (_, s) => (s ? 'wss://' : 'ws://'));
 
+const devScriptEval = process.env.NODE_ENV !== 'production' ? " 'unsafe-eval'" : '';
+
 const cspDirectives = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  `script-src 'self' 'unsafe-inline'${devScriptEval}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' ${supabaseOrigin} data: blob: https:`,
   `connect-src 'self' ${supabaseOrigin} ${supabaseWsOrigin} wss://*.supabase.co`,

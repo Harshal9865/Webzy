@@ -43,6 +43,9 @@ export function LegalDraftShell({
         {config.business.address}) · Support: {config.business.supportEmail} · Grievance Officer:{' '}
         {config.business.grievanceName} ({config.business.grievanceEmail})
       </p>
+      <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-[11px] font-semibold text-amber-950">
+        DRAFT — VERIFY WITH LAWYER / CA before public commercial launch.
+      </div>
 
       <div className="mt-6 space-y-5 rounded-3xl border border-webzy-tint bg-webzy-surface/40 p-6 text-sm leading-relaxed text-webzy-ink/85 sm:p-8">
         {children}

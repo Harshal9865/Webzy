@@ -27,6 +27,7 @@ export const VALIDITY_TARGET_DAYS: Record<ValidityAddonId, number> = {
 };
 
 export const SITE_DELETE_GRACE_DAYS = 30;
+export const LIFETIME_FAIR_USE_STORAGE_BYTES = 12 * 1024 * 1024; // 12 MB ceiling per celebration/wedding site
 
 export function isValidityAddonId(id: string): id is ValidityAddonId {
   return id === 'extend_14d' || id === 'extend_21d' || id === 'lifetime' || id === 'extend';

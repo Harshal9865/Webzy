@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
-import { getWebzyPublicConfig, logEvent, WebzyError } from '@webzy/core';
+import {
+  getWebzyPublicConfig,
+  LIFETIME_FAIR_USE_STORAGE_BYTES,
+  logEvent,
+  WebzyError,
+} from '@webzy/core';
 import { sanitizeUploadedImage } from '@webzy/core/server';
 import { getThemeById } from '@webzy/themes';
 import { guardMutationRequest } from '../../../../../../infra/security/requestGuard';
@@ -87,9 +92,9 @@ export async function POST(request: NextRequest) {
           ? Math.min(6, declaredPhotoMax)
           : MAX_PHOTOS_PER_DRAFT;
 
-    const { count: existingCount } = await admin
+    const { data: existingAssets, count: existingCount } = await admin
       .from('assets')
-      .select('id', { count: 'exact', head: true })
+      .select('id, size_bytes', { count: 'exact' })
       .eq('draft_id', draft.id)
       .eq('status', 'ready')
       .is('deleted_at', null);
@@ -103,6 +108,20 @@ export async function POST(request: NextRequest) {
 
     const rawBuffer = Buffer.from(await file.arrayBuffer());
     const clean = sanitizeUploadedImage(rawBuffer, { maxBytes: 2 * 1024 * 1024 });
+
+    const usedBytes = (existingAssets || []).reduce(
+      (sum, row) => sum + (typeof row.size_bytes === 'number' ? row.size_bytes : 0),
+      0,
+    );
+    if (usedBytes + clean.sizeBytes > LIFETIME_FAIR_USE_STORAGE_BYTES) {
+      throw new WebzyError(
+        'Fair-use storage quota (12 MB per site) reached. Compress images slightly or remove an existing photo.',
+        {
+          code: 'UPLOAD_QUOTA_EXCEEDED',
+          statusCode: 422,
+        },
+      );
+    }
 
     const assetId = crypto.randomUUID();
     const storageKey = `drafts/${draft.id}/${assetId}.${clean.extension}`;

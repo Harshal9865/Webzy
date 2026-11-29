@@ -78,6 +78,33 @@ jobs:
           PAYMENT_PROVIDER: mock
           ALLOW_MOCK_IN_PROD: 'false'
 
-      - name: Production dependency vulnerability audit (advisory)
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=high
+      - name: Production dependency vulnerability audit (fail on critical, warn on high per DEC-010)
+        run: |
+          npm audit --omit=dev --audit-level=critical
+          if ! npm audit --omit=dev --audit-level=high; then
+            echo "::warning::High-severity nested postcss advisory in next@15 (tracked in docs/DECISIONS.md DEC-010)."
+          fi
+
+  e2e:
+    name: Playwright Mobile & Isolation E2E
+    runs-on: ubuntu-latest
+    needs: verify
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright mobile & authorization boundary suite
+        run: npm run test:e2e

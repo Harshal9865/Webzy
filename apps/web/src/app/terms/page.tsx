@@ -48,7 +48,8 @@ export default function TermsPage() {
           Ready-made celebration and wedding pages remain live for the validity period selected at
           checkout: <strong>7 days</strong> by default, extendable to 14 days (+₹9), 21 days (+₹14),
           or one-time <strong>₹500 Lifetime Hosting</strong>. Lifetime Hosting applies exclusively
-          to ready-made themes within standard media limits (up to 6 optimized photos per page) for
+          to ready-made themes within standard media limits (up to 6 optimized photos / 12 MB
+          fair-use media storage per page) for
           the operational lifetime of the Webzy platform, subject to compliance with our{' '}
           <Link href="/content-policy" className="font-semibold text-webzy-primary underline">
             Content &amp; Safety Policy

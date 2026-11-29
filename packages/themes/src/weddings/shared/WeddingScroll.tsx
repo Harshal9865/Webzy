@@ -548,8 +548,6 @@ export function WeddingScroll({
         embedded ? 'min-h-full' : 'min-h-screen'
       }`}
     >
-      <style dangerouslySetInnerHTML={{ __html: WEDDING_KEYFRAMES_CSS }} />
-
       {/* 2px Antique Gold Chapter / Progress Hairline */}
       {!embedded && isOpen && (
         <div
