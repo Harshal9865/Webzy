@@ -15,12 +15,37 @@
  *   node infra/supabase/reconcile-orders.mjs
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+
+function loadEnvLocalIfNeeded() {
+  const envPath = path.resolve(process.cwd(), '.env.local');
+  if (!fs.existsSync(envPath)) return;
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    const existing = (process.env[key] || '').trim();
+    if (!existing || existing.includes('<') || existing.includes('>')) {
+      process.env[key] = val;
+    }
+  }
+}
+
+loadEnvLocalIfNeeded();
+
 const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
-if (!supabaseUrl || !serviceRoleKey) {
+if (!supabaseUrl || !serviceRoleKey || supabaseUrl.includes('<') || serviceRoleKey.includes('<')) {
   console.error(
-    'SKIPPED: Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to run ledger reconciliation.',
+    'SKIPPED: Set real NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.local (or env) to run ledger reconciliation.',
   );
   process.exit(2);
 }
