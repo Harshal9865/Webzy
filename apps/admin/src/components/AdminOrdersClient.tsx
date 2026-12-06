@@ -616,32 +616,41 @@ export function AdminOrdersClient({ orders, webUrl = '' }: AdminOrdersClientProp
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-webzy-ink">
                         <strong className="font-bold text-webzy-ink">{ord.buyer_name || 'Guest'}</strong>
-                        {ord.buyer_email ? (
+                        {ord.buyer_email?.endsWith('@redacted.invalid') ||
+                        ord.buyer_name === 'Deleted User' ? (
+                          <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700">
+                            DPDP Anonymized
+                          </span>
+                        ) : (
                           <>
-                            <span className="text-slate-300">·</span>
-                            <button
-                              type="button"
-                              title="Copy customer email"
-                              onClick={() => void handleCopyText(`email:${ord.id}`, ord.buyer_email)}
-                              className="inline-flex min-h-[44px] items-center break-all rounded-lg px-1.5 text-xs font-semibold text-webzy-ink/75 underline decoration-dotted hover:bg-slate-50 hover:text-webzy-primary"
-                            >
-                              {copyFeedbackId === `email:${ord.id}` ? 'Copied Email' : ord.buyer_email}
-                            </button>
+                            {ord.buyer_email ? (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <button
+                                  type="button"
+                                  title="Copy customer email"
+                                  onClick={() => void handleCopyText(`email:${ord.id}`, ord.buyer_email)}
+                                  className="inline-flex min-h-[44px] items-center break-all rounded-lg px-1.5 text-xs font-semibold text-webzy-ink/75 underline decoration-dotted hover:bg-slate-50 hover:text-webzy-primary"
+                                >
+                                  {copyFeedbackId === `email:${ord.id}` ? 'Copied Email' : ord.buyer_email}
+                                </button>
+                              </>
+                            ) : null}
+                            {ord.buyer_phone ? (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <button
+                                  type="button"
+                                  title="Copy customer phone"
+                                  onClick={() => void handleCopyText(`phone:${ord.id}`, ord.buyer_phone!)}
+                                  className="inline-flex min-h-[44px] items-center rounded-lg px-1.5 font-mono text-xs font-semibold text-webzy-ink/75 underline decoration-dotted hover:bg-slate-50 hover:text-webzy-primary"
+                                >
+                                  {copyFeedbackId === `phone:${ord.id}` ? 'Copied Phone' : ord.buyer_phone}
+                                </button>
+                              </>
+                            ) : null}
                           </>
-                        ) : null}
-                        {ord.buyer_phone ? (
-                          <>
-                            <span className="text-slate-300">·</span>
-                            <button
-                              type="button"
-                              title="Copy customer phone"
-                              onClick={() => void handleCopyText(`phone:${ord.id}`, ord.buyer_phone!)}
-                              className="inline-flex min-h-[44px] items-center rounded-lg px-1.5 font-mono text-xs font-semibold text-webzy-ink/75 underline decoration-dotted hover:bg-slate-50 hover:text-webzy-primary"
-                            >
-                              {copyFeedbackId === `phone:${ord.id}` ? 'Copied Phone' : ord.buyer_phone}
-                            </button>
-                          </>
-                        ) : null}
+                        )}
                       </div>
 
                       {ord.site_slug ? (

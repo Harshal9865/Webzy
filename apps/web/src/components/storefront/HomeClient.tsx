@@ -192,7 +192,7 @@ export function HomeClient({ themes }: HomeClientProps) {
               {heroCopy.headline}
             </h1>
 
-            <p className="mt-2 text-[13px] font-medium leading-snug text-webzy-ink/60 sm:mt-3 sm:text-base lg:text-lg">
+            <p className="mt-2 text-sm font-medium leading-snug text-webzy-ink/75 sm:mt-3 sm:text-base lg:text-lg">
               {heroCopy.sub(lowestReadyMadePrice)}
             </p>
 
@@ -221,7 +221,7 @@ export function HomeClient({ themes }: HomeClientProps) {
                 aria-label="Switch live sample"
                 className="mb-3 flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-full border border-webzy-ink/[0.08] bg-white p-1 shadow-2xs scrollbar-none"
               >
-                {heroCandidates.map((entry) => {
+                {heroCandidates.map((entry, idx) => {
                   const active = sampleTheme?.id === entry.theme.id;
                   return (
                     <button
@@ -229,11 +229,31 @@ export function HomeClient({ themes }: HomeClientProps) {
                       type="button"
                       role="tab"
                       aria-selected={active}
+                      tabIndex={active ? 0 : -1}
                       onClick={() => setHeroThemeId(entry.theme.id)}
-                      className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition ${
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowRight') {
+                          e.preventDefault();
+                          const next = heroCandidates[(idx + 1) % heroCandidates.length];
+                          if (next) setHeroThemeId(next.theme.id);
+                        } else if (e.key === 'ArrowLeft') {
+                          e.preventDefault();
+                          const prev =
+                            heroCandidates[(idx - 1 + heroCandidates.length) % heroCandidates.length];
+                          if (prev) setHeroThemeId(prev.theme.id);
+                        } else if (e.key === 'Home') {
+                          e.preventDefault();
+                          if (heroCandidates[0]) setHeroThemeId(heroCandidates[0].theme.id);
+                        } else if (e.key === 'End') {
+                          e.preventDefault();
+                          const last = heroCandidates[heroCandidates.length - 1];
+                          if (last) setHeroThemeId(last.theme.id);
+                        }
+                      }}
+                      className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition ${
                         active
                           ? 'bg-webzy-ink text-white'
-                          : 'text-webzy-ink/65 hover:text-webzy-ink'
+                          : 'text-webzy-ink/70 hover:text-webzy-ink'
                       }`}
                     >
                       {entry.shortLabel}
@@ -310,7 +330,7 @@ export function HomeClient({ themes }: HomeClientProps) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setActiveCategory(tab.id)}
-                className={`inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition sm:min-h-[38px] sm:px-4 ${
+                className={`inline-flex min-h-[42px] shrink-0 items-center whitespace-nowrap rounded-full px-4 text-xs font-semibold transition sm:min-h-[44px] ${
                   active
                     ? 'bg-webzy-ink text-white'
                     : 'border border-webzy-ink/10 bg-[#FAF8F5] text-webzy-ink/75 hover:border-webzy-ink/25 hover:text-webzy-ink'

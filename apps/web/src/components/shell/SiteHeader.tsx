@@ -209,6 +209,7 @@ export function SiteHeader({ config: _config }: SiteHeaderProps) {
           >
             <Link
               href="/weddings"
+              aria-current={isWeddingsActive ? 'page' : undefined}
               className={`transition-colors py-1 ${isWeddingsActive
                 ? 'font-bold text-webzy-primary border-b-2 border-webzy-primary'
                 : 'text-webzy-ink/75 hover:text-webzy-ink'
@@ -218,6 +219,7 @@ export function SiteHeader({ config: _config }: SiteHeaderProps) {
             </Link>
             <Link
               href="/themes"
+              aria-current={isThemesActive ? 'page' : undefined}
               className={`transition-colors py-1 ${isThemesActive
                 ? 'font-bold text-webzy-primary border-b-2 border-webzy-primary'
                 : 'text-webzy-ink/75 hover:text-webzy-ink'
@@ -237,6 +239,7 @@ export function SiteHeader({ config: _config }: SiteHeaderProps) {
             </Link>
             <Link
               href="/pricing"
+              aria-current={isPricingActive ? 'page' : undefined}
               className={`transition-colors py-1 ${isPricingActive
                 ? 'font-bold text-webzy-primary border-b-2 border-webzy-primary'
                 : 'text-webzy-ink/75 hover:text-webzy-ink'
@@ -246,6 +249,7 @@ export function SiteHeader({ config: _config }: SiteHeaderProps) {
             </Link>
             <Link
               href="/studio"
+              aria-current={isStudioActive ? 'page' : undefined}
               className={`transition-colors py-1 ${isStudioActive
                 ? 'font-bold text-webzy-primary border-b-2 border-webzy-primary'
                 : 'text-webzy-ink/75 hover:text-webzy-ink'
@@ -273,7 +277,8 @@ export function SiteHeader({ config: _config }: SiteHeaderProps) {
             {/* Shopping Bag / Orders Button (Universal: Mobile + Desktop) */}
             <Link
               href="/orders"
-              className={`btn-spring relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full border transition ${isOrdersActive
+              aria-current={isOrdersActive ? 'page' : undefined}
+              className={`btn-spring relative flex h-10 w-10 items-center justify-center rounded-full border transition ${isOrdersActive
                 ? 'border-webzy-primary bg-webzy-tint text-webzy-primary shadow-sm ring-2 ring-webzy-primary/20'
                 : 'border-webzy-tint/90 bg-white/95 text-webzy-ink/80 hover:border-webzy-primary hover:text-webzy-ink shadow-2xs'
                 }`}

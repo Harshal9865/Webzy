@@ -30,7 +30,8 @@ export function GoogleOAuthButton({
     setLoading(true);
     try {
       if (draftToken) {
-        document.cookie = `webzy_pending_draft=${encodeURIComponent(draftToken)}; path=/; max-age=3600; SameSite=Lax`;
+        const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `webzy_pending_draft=${encodeURIComponent(draftToken)}; path=/; max-age=3600; SameSite=Lax${secureAttr}`;
       }
 
       const safeNext = sanitizeRedirectPath(nextPath, '/orders');
@@ -41,11 +42,21 @@ export function GoogleOAuthButton({
         provider: 'google',
         options: {
           redirectTo,
+          queryParams: {
+            prompt: 'select_account',
+          },
         },
       });
 
       if (error) {
-        onError?.(error.message || 'Could not start Google Sign-In right now.');
+        const lower = (error.message || '').toLowerCase();
+        if (lower.includes('unsupported provider') || lower.includes('not enabled')) {
+          onError?.(
+            'Google Sign-In is being activated right now. Please sign in with Email & Password or Magic Link below.',
+          );
+        } else {
+          onError?.(error.message || 'Could not start Google Sign-In right now.');
+        }
         setLoading(false);
       }
     } catch (err) {

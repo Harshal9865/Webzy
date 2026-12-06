@@ -15,8 +15,13 @@ body {
   background-color: #FAF8F6;
   color: #2b1b2e;
   font-family: var(--font-jakarta), var(--font-devanagari), system-ui, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+:focus-visible {
+  outline: 2px solid #e11d63;
+  outline-offset: 2px;
 }
 
 /* Keyframe Motion System */

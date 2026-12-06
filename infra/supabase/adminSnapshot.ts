@@ -1,3 +1,4 @@
+import { reconcileOrdersLedger, type ReconciliationReport } from '@webzy/core';
 import { buildDefaultCapacityState, getCustomOrderCapacity, type PlatformCapacityState } from './capacity';
 import { checkSupabaseConnection } from './health';
 import { createSupabaseAdminClient } from './server';
@@ -55,6 +56,7 @@ export interface SnapshotUserItem {
 
 export interface SnapshotSiteItem {
   id: string;
+  order_id?: string | null;
   slug: string;
   user_id: string;
   status: string;
@@ -179,6 +181,7 @@ export interface AdminDashboardSnapshot {
   recentModLogs: Array<{ id: string; what: string; why: string; when_at: string }>;
   recentAudits: AdminAuditEntry[];
   capacity: PlatformCapacityState;
+  reconciliation: ReconciliationReport;
   statsLoadError: boolean;
   syncedAt: string;
 }
@@ -263,6 +266,15 @@ export async function loadAdminDashboardSnapshot(): Promise<AdminDashboardSnapsh
   };
   let statsLoadError = false;
   let capacity: PlatformCapacityState = DEFAULT_PLATFORM_CAPACITY;
+  let reconciliation: ReconciliationReport = {
+    ok: true,
+    checkedOrders: 0,
+    checkedPayments: 0,
+    criticalCount: 0,
+    highCount: 0,
+    mediumCount: 0,
+    issues: [],
+  };
 
   const supabaseHealth = await checkSupabaseConnection();
 
@@ -288,6 +300,8 @@ export async function loadAdminDashboardSnapshot(): Promise<AdminDashboardSnapsh
       crRes,
       draftsCountRes,
       loadedCapacity,
+      recentPaymentsRes,
+      recentInvoicesRes,
     ] = await Promise.all([
       adminClient.from('profiles').select('id', { count: 'exact', head: true }),
       adminClient
@@ -341,7 +355,7 @@ export async function loadAdminDashboardSnapshot(): Promise<AdminDashboardSnapsh
       adminClient
         .from('sites')
         .select(
-          'id, slug, user_id, status, hidden, views_count, reveal_at, expires_at, created_at, is_lifetime, deleted_at, delete_grace_until, content_json, theme_versions(theme_id)',
+          'id, order_id, slug, user_id, status, hidden, views_count, reveal_at, expires_at, created_at, is_lifetime, deleted_at, delete_grace_until, content_json, theme_versions(theme_id)',
         )
         .order('created_at', { ascending: false })
         .limit(100),
@@ -371,6 +385,16 @@ export async function loadAdminDashboardSnapshot(): Promise<AdminDashboardSnapsh
         .select('id', { count: 'exact', head: true })
         .is('deleted_at', null),
       getCustomOrderCapacity(adminClient).catch(() => DEFAULT_PLATFORM_CAPACITY),
+      adminClient
+        .from('payments')
+        .select('id, order_id, provider_payment_id, status, amount_paise')
+        .order('created_at', { ascending: false })
+        .limit(100),
+      adminClient
+        .from('invoices')
+        .select('id, order_id, number')
+        .order('issued_at', { ascending: false })
+        .limit(100),
     ]);
 
     capacity = loadedCapacity;
@@ -380,7 +404,7 @@ export async function loadAdminDashboardSnapshot(): Promise<AdminDashboardSnapsh
       const fallbackSitesRes = await adminClient
         .from('sites')
         .select(
-          'id, slug, user_id, status, hidden, views_count, reveal_at, expires_at, created_at, content_json, theme_versions(theme_id)',
+          'id, order_id, slug, user_id, status, hidden, views_count, reveal_at, expires_at, created_at, content_json, theme_versions(theme_id)',
         )
         .order('created_at', { ascending: false })
         .limit(100);
@@ -730,6 +754,47 @@ export async function loadAdminDashboardSnapshot(): Promise<AdminDashboardSnapsh
       waitlistCount: waitlistCountRes.count ?? waitlistItems.length,
       audits: aRes.count ?? 0,
     };
+
+    const recPayments = (recentPaymentsRes.data || []) as Array<{
+      id: string;
+      order_id: string;
+      provider_payment_id?: string | null;
+      status: string;
+      amount_paise?: number | null;
+    }>;
+    const recInvoices = (recentInvoicesRes.data || []) as Array<{
+      id: string;
+      order_id: string;
+      number: string;
+    }>;
+    const recSites = siteItems
+      .filter((s): s is SnapshotSiteItem & { order_id: string } => typeof s.order_id === 'string' && s.order_id.length > 0)
+      .map((s) => ({
+        id: s.id,
+        order_id: s.order_id,
+        slug: s.slug,
+        status: s.status,
+      }));
+    // Also synthesize site presence from orders joined with sites(slug) if older sites fell outside top-100 sites window
+    const recSiteOrderIds = new Set(recSites.map((s) => s.order_id));
+    for (const ord of recentOrders) {
+      if (ord.site_slug && !recSiteOrderIds.has(ord.id)) {
+        recSites.push({ id: `order-site-${ord.id}`, order_id: ord.id, slug: ord.site_slug, status: 'live' });
+        recSiteOrderIds.add(ord.id);
+      }
+    }
+    reconciliation = reconcileOrdersLedger({
+      orders: recentOrders.map((o) => ({
+        id: o.id,
+        status: o.status,
+        amount_paise: o.amount_paise,
+        invoice_no: o.invoice_no,
+        created_at: o.created_at,
+      })),
+      payments: recPayments,
+      sites: recSites,
+      invoices: recInvoices,
+    });
   } catch {
     statsLoadError = true;
   }
@@ -748,6 +813,7 @@ export async function loadAdminDashboardSnapshot(): Promise<AdminDashboardSnapsh
     recentModLogs,
     recentAudits,
     capacity,
+    reconciliation,
     statsLoadError,
     syncedAt: new Date().toISOString(),
   };

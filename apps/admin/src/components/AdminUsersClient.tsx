@@ -34,9 +34,12 @@ export function AdminUsersClient({ initialUsers }: AdminUsersClientProps) {
   const [banReason, setBanReason] = useState('');
 
   useEffect(() => {
-    setUsers(initialUsers);
-    setTotalCount(null);
-    setHasMore(initialUsers.length >= 50);
+    setUsers((prev) => {
+      if (prev.length <= initialUsers.length) return initialUsers;
+      const incomingIds = new Set(initialUsers.map((u) => u.id));
+      const extraLoaded = prev.filter((u) => !incomingIds.has(u.id));
+      return [...initialUsers, ...extraLoaded];
+    });
   }, [initialUsers]);
 
   useEffect(() => {

@@ -91,6 +91,8 @@ export default async function AdminHomePage() {
       config={{
         appEnv: config.appEnv,
         webUrl: config.webUrl,
+        paymentProvider: config.paymentProvider,
+        gstRegistered: config.gstRegistered,
       }}
       sessionEmail={session.profile?.email ?? session.user?.email ?? 'admin@webzy.in'}
       requireMfa={requireMfa}
@@ -107,6 +109,7 @@ export default async function AdminHomePage() {
       recentModLogs={snapshot.recentModLogs}
       recentAudits={snapshot.recentAudits}
       capacity={snapshot.capacity}
+      reconciliation={snapshot.reconciliation}
       statsLoadError={snapshot.statsLoadError}
       signOutRedirect="/login"
     />

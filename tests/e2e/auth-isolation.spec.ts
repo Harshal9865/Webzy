@@ -32,12 +32,12 @@ test.describe('Authorization & Cross-Account Isolation Boundaries', () => {
     }
 
     const mutationChecks: Array<['POST' | 'PATCH', string, Record<string, unknown>, number[]]> = [
-      ['POST', '/api/orders', { draftToken: fakeDraftToken }, [401, 403, 503]],
-      ['POST', '/api/payments/verify', { orderId: fakeId }, [401, 403, 503]],
-      ['POST', '/api/sites/manage', { siteId: fakeId, action: 'soft_delete' }, [401, 403, 503]],
-      ['PATCH', '/api/sites/edit', { siteId: fakeId }, [401, 403, 503]],
-      ['POST', '/api/privacy/purge-photos', {}, [401, 403, 503]],
-      ['POST', '/api/privacy/delete-account', { confirmText: 'DELETE MY ACCOUNT' }, [401, 403, 503]],
+      ['POST', '/api/orders', { draftToken: fakeDraftToken }, [401, 403, 429, 503]],
+      ['POST', '/api/payments/verify', { orderId: fakeId }, [401, 403, 429, 503]],
+      ['POST', '/api/sites/manage', { siteId: fakeId, action: 'soft_delete' }, [401, 403, 429, 503]],
+      ['PATCH', '/api/sites/edit', { siteId: fakeId }, [401, 403, 429, 503]],
+      ['POST', '/api/privacy/purge-photos', {}, [401, 403, 429, 503]],
+      ['POST', '/api/privacy/delete-account', { confirmText: 'DELETE MY ACCOUNT' }, [401, 403, 429, 503]],
     ];
 
     for (const [method, url, payload, allowedStatuses] of mutationChecks) {

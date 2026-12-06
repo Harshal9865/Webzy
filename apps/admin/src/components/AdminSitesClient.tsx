@@ -159,9 +159,12 @@ export function AdminSitesClient({ initialSites, webUrl }: AdminSitesClientProps
   const [rsvpInspectSite, setRsvpInspectSite] = useState<AdminSiteItem | null>(null);
 
   useEffect(() => {
-    setSites(initialSites);
-    setTotalCount(null);
-    setHasMore(initialSites.length >= 50);
+    setSites((prev) => {
+      if (prev.length <= initialSites.length) return initialSites;
+      const incomingIds = new Set(initialSites.map((s) => s.id));
+      const extraLoaded = prev.filter((s) => !incomingIds.has(s.id));
+      return [...initialSites, ...extraLoaded];
+    });
   }, [initialSites]);
 
   async function handleLoadMore() {

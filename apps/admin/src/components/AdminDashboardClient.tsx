@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { formatInr, formatPaiseAsInr } from '@webzy/core';
+import {
+  formatInr,
+  formatPaiseAsInr,
+  LIFETIME_FAIR_USE_STORAGE_BYTES,
+  type ReconciliationReport,
+  SITE_DELETE_GRACE_DAYS,
+} from '@webzy/core';
 import type {
   AdminDashboardSnapshot,
   ExecutiveMetrics,
@@ -54,6 +60,8 @@ export interface AdminDashboardClientProps {
   config: {
     appEnv: string;
     webUrl: string;
+    paymentProvider?: string;
+    gstRegistered?: boolean;
   };
   sessionEmail: string;
   requireMfa: boolean;
@@ -84,6 +92,7 @@ export interface AdminDashboardClientProps {
   recentModLogs: Array<{ id: string; what: string; why: string; when_at: string }>;
   recentAudits: AdminAuditEntry[];
   capacity?: PlatformCapacityState;
+  reconciliation?: ReconciliationReport;
   statsLoadError: boolean;
   signOutRedirect?: string;
 }
@@ -122,6 +131,7 @@ export function AdminDashboardClient({
   recentModLogs,
   recentAudits,
   capacity,
+  reconciliation,
   statsLoadError,
   signOutRedirect = '/login',
 }: AdminDashboardClientProps) {
@@ -159,6 +169,9 @@ export function AdminDashboardClient({
   const [liveStatsError, setLiveStatsError] = useState(statsLoadError);
 
   const [liveCapacity, setLiveCapacity] = useState<PlatformCapacityState | undefined>(capacity);
+  const [liveReconciliation, setLiveReconciliation] = useState<ReconciliationReport | undefined>(
+    reconciliation,
+  );
   const [autoSync, setAutoSync] = useState(true);
   const [syncState, setSyncState] = useState<'connected' | 'syncing' | 'paused' | 'error'>('connected');
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number>(() => Date.now());
@@ -184,6 +197,7 @@ export function AdminDashboardClient({
     setLiveModLogs(recentModLogs);
     setLiveAudits(recentAudits);
     setLiveCapacity(capacity);
+    setLiveReconciliation(reconciliation);
     setLiveStatsError(statsLoadError);
     setLastSyncedAtMs(Date.now());
     setSecondsAgo(0);
@@ -201,6 +215,7 @@ export function AdminDashboardClient({
     recentModLogs,
     recentAudits,
     capacity,
+    reconciliation,
     statsLoadError,
   ]);
 
@@ -257,6 +272,9 @@ export function AdminDashboardClient({
         setLiveAudits(snap.recentAudits as AdminAuditEntry[]);
         if (snap.capacity) {
           setLiveCapacity(snap.capacity);
+        }
+        if (snap.reconciliation) {
+          setLiveReconciliation(snap.reconciliation);
         }
         setLiveStatsError(snap.statsLoadError);
         setLastSyncedAtMs(Date.now());
@@ -325,6 +343,15 @@ export function AdminDashboardClient({
             void fetchRealtimeSnapshot(true);
           })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'business_waitlist' }, () => {
+            void fetchRealtimeSnapshot(true);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => {
+            void fetchRealtimeSnapshot(true);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'refunds' }, () => {
+            void fetchRealtimeSnapshot(true);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'platform_settings' }, () => {
             void fetchRealtimeSnapshot(true);
           })
           .subscribe();
@@ -785,6 +812,12 @@ export function AdminDashboardClient({
 
   return (
     <div className="min-h-screen overflow-x-clip bg-gradient-to-br from-[#FFF6F9] via-[#FAF8F6] to-[#FFFDFB] text-webzy-ink">
+      <a
+        href="#admin-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-lg focus:bg-webzy-ink focus:px-4 focus:py-2 focus:text-xs font-bold focus:text-white focus:shadow-lg"
+      >
+        Skip to admin workspace
+      </a>
       {/* Top Executive Utility Header with Realtime Status + Global Quick-Jump */}
       <header className="sticky top-0 z-40 border-b border-webzy-tint bg-white/95 backdrop-blur-md">
         <div
@@ -866,8 +899,13 @@ export function AdminDashboardClient({
 
           {/* Global Quick-Jump Search Bar */}
           <div ref={commandBoxRef} className="relative order-3 w-full lg:order-2 lg:w-72">
+            <label htmlFor="admin-quick-jump" className="sr-only">
+              Quick jump to orders, sites, or users
+            </label>
             <input
+              id="admin-quick-jump"
               type="search"
+              aria-label="Quick jump to orders, sites, or users"
               value={commandQuery}
               onFocus={() => setCommandOpen(true)}
               onChange={(e) => {
@@ -956,6 +994,7 @@ export function AdminDashboardClient({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   title={item.tooltip || `${item.label} (${item.shortcut})`}
                   onClick={() => selectTab(item.id)}
                   className={`flex min-h-[44px] shrink-0 items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-xs font-bold transition ${
@@ -1018,7 +1057,7 @@ export function AdminDashboardClient({
         </aside>
 
         {/* Main Workspace Canvas */}
-        <main className="min-w-0 space-y-6 lg:col-span-9">
+        <main id="admin-main" className="min-w-0 space-y-6 lg:col-span-9">
           {opsNotice ? (
             <div
               role="status"
@@ -1259,7 +1298,9 @@ export function AdminDashboardClient({
                       {formatPaiseAsInr(netScopedRevenuePaise)}
                     </p>
                     <p className="mt-1 text-[11px] text-webzy-ink/65 font-tabular">
-                      Net after 18% GST ({formatPaiseAsInr(activeGstPaise)}) &amp; Gateway ({formatPaiseAsInr(activeGatewayFeePaise)})
+                      {config.gstRegistered
+                        ? `Net after 18% GST (${formatPaiseAsInr(activeGstPaise)}) & Gateway (${formatPaiseAsInr(activeGatewayFeePaise)})`
+                        : `Est. 18% GST reserve (${formatPaiseAsInr(activeGstPaise)}, GST unregistered) & Gateway (${formatPaiseAsInr(activeGatewayFeePaise)})`}
                     </p>
                     <p className="mt-1.5 text-[10px] font-semibold text-webzy-ink/55 font-tabular">
                       Refunded: {metrics.refundedLiveCount} order(s) ({formatPaiseAsInr(metrics.refundedLivePaise)})
@@ -1431,7 +1472,65 @@ export function AdminDashboardClient({
                       Run payment recovery, unlock scheduled surprises, expire finished links, and export backups.
                     </p>
                   </div>
+                  {liveReconciliation ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold font-tabular ${
+                        liveReconciliation.ok
+                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
+                          : 'border border-red-200 bg-red-50 text-red-900'
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          liveReconciliation.ok ? 'bg-emerald-600' : 'bg-red-600'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {liveReconciliation.ok
+                        ? `Ledger Balanced · ${liveReconciliation.checkedOrders} orders checked`
+                        : `${liveReconciliation.criticalCount + liveReconciliation.highCount} Ledger Mismatch(es)`}
+                    </span>
+                  ) : null}
                 </div>
+
+                {/* Live Guardrails Strip (Synced with @webzy/core & env) */}
+                <div className="mt-3.5 flex flex-wrap items-center gap-2 text-[11px] font-semibold font-tabular">
+                  <span className="rounded-full border border-webzy-tint bg-webzy-surface/80 px-2.5 py-1 text-webzy-ink/80">
+                    Payments: {(config.paymentProvider || 'mock').toUpperCase()}
+                  </span>
+                  <span className="rounded-full border border-webzy-tint bg-webzy-surface/80 px-2.5 py-1 text-webzy-ink/80">
+                    Admin MFA: {requireMfa ? 'AAL2 Enforced' : 'Bypassed (Dev)'}
+                  </span>
+                  <span className="rounded-full border border-webzy-tint bg-webzy-surface/80 px-2.5 py-1 text-webzy-ink/80">
+                    Storage Cap: {Math.round(LIFETIME_FAIR_USE_STORAGE_BYTES / (1024 * 1024))} MB/site
+                  </span>
+                  <span className="rounded-full border border-webzy-tint bg-webzy-surface/80 px-2.5 py-1 text-webzy-ink/80">
+                    Delete Grace: {SITE_DELETE_GRACE_DAYS}d · Free Edit: 48h
+                  </span>
+                  <span className="rounded-full border border-webzy-tint bg-webzy-surface/80 px-2.5 py-1 text-webzy-ink/80">
+                    GST Mode: {config.gstRegistered ? 'Registered (18%)' : 'Unregistered'}
+                  </span>
+                </div>
+
+                {liveReconciliation && liveReconciliation.issues.length > 0 ? (
+                  <div
+                    role="alert"
+                    className="mt-3.5 rounded-2xl border border-amber-200 bg-amber-50/85 p-3.5 text-xs text-amber-950"
+                  >
+                    <p className="font-bold">
+                      Reconciliation Findings ({liveReconciliation.criticalCount} critical ·{' '}
+                      {liveReconciliation.highCount} high · {liveReconciliation.mediumCount} medium)
+                    </p>
+                    <ul className="mt-1.5 space-y-1 text-[11px]">
+                      {liveReconciliation.issues.slice(0, 4).map((issue, idx) => (
+                        <li key={`${issue.code}-${issue.orderId}-${idx}`} className="font-mono">
+                          [{issue.severity.toUpperCase()}] {issue.code} ({issue.orderId.slice(0, 8)}):{' '}
+                          <span className="font-sans">{issue.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
 
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <button
@@ -1500,6 +1599,12 @@ export function AdminDashboardClient({
                               <span className="truncate font-bold text-webzy-ink">
                                 {order.buyer_name || 'Guest'}
                               </span>
+                              {order.buyer_email?.endsWith('@redacted.invalid') ||
+                              order.buyer_name === 'Deleted User' ? (
+                                <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-700">
+                                  DPDP Anonymized
+                                </span>
+                              ) : null}
                               <span
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
                                   order.status === 'paid' || order.status === 'published'
