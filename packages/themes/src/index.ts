@@ -6,17 +6,8 @@ export * from './components/TapToOpenCover';
 export * from './components/ThemeCardArt';
 export * from './components/ThemeRenderer';
 export * from './occasions/shared/OccasionPrimitives';
-export * from './occasions/BirthdayConfettiSite';
-export * from './occasions/BirthdayAshirwadSite';
-export * from './occasions/WillYouSite';
-export * from './occasions/OurTimelineSite';
-export * from './occasions/MaanJaoSite';
-export * from './occasions/MakeThemSmileSite';
-export * from './occasions/OurYearWrappedSite';
-export * from './occasions/HarvestGreetingSite';
-export * from './occasions/BusinessGreetingSite';
-export * from './occasions/PortfolioSite';
-export * from './occasions/SmallBusinessSite';
+// Individual occasion sites are lazy-loaded inside ThemeRenderer.tsx so pages do not
+// eagerly download every theme renderer into First Load JS.
 export * from './weddings';
 
 export function getThemesRegistrySummary(): {

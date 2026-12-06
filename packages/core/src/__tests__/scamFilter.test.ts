@@ -23,7 +23,7 @@ describe('@webzy/core scam & link blocker', () => {
     expect(detectScamPatterns('Happy Birthday. In the coming year stay blessed.').allowed).toBe(true);
     expect(detectScamPatterns('Love you. Me and you forever.').allowed).toBe(true);
     expect(detectScamPatterns('Visit myshop [dot] in today').allowed).toBe(false);
-    expect(detectScamPatterns('Happy Birthday Priti! Aaj party meri taraf se.').allowed).toBe(true);
+    expect(detectScamPatterns('Happy Birthday Ananya! Aaj party meri taraf se.').allowed).toBe(true);
     expect(validateBusinessWhatsappNumber('+91 98765-43210')).toBe('919876543210');
     expect(() => validateBusinessWhatsappNumber('abc123')).toThrow(/WhatsApp/);
   });

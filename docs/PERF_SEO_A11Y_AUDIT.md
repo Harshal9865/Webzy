@@ -13,6 +13,9 @@
    - Keyboard users can skip header navigation in one Tab press.
 4. **Global `:focus-visible` Keyboard Ring ([globals.css](file:///c:/Users/Harshal/Desktop/Webzy/apps/web/src/app/globals.css#L112-L119)):**
    - High-visibility `#E11D63` 2px focus outline on keyboard navigation without affecting mouse taps.
+5. **Production Bundle Tree-Shaking Fix (`@webzy/themes` — ~48%–57% First Load JS Cut):**
+   - Added `"sideEffects": false` to [packages/themes/package.json](file:///c:/Users/Harshal/Desktop/Webzy/packages/themes/package.json) and removed 11 unused eager occasion-site re-exports from [packages/themes/src/index.ts](file:///c:/Users/Harshal/Desktop/Webzy/packages/themes/src/index.ts) that were defeating `ThemeRenderer.tsx`'s `React.lazy` code-splitting.
+   - Verified via `npm run build`: `/` dropped **`507 kB -> 266 kB (-47.5%)`**, `/s/[slug]` and `/i/[slug]` dropped **`476 kB -> 216 kB (-54.6%)`**, `/studio` dropped **`582 kB -> 251 kB (-56.9%)`**, `/weddings` dropped **`515 kB -> 263 kB (-48.9%)`**, `/pricing` dropped **`488 kB -> 247 kB (-49.4%)`**, and `/checkout` dropped **`561 kB -> 320 kB (-43.0%)`**.
 
 ---
 

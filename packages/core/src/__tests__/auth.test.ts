@@ -15,8 +15,8 @@ describe('@webzy/core Phase 2 auth & consent rules', () => {
   });
 
   it('validates profile full name and phone format', () => {
-    const valid = validateProfileInput({ fullName: 'Priti Sharma', phone: '+91 98765-43210' });
-    expect(valid.fullName).toBe('Priti Sharma');
+    const valid = validateProfileInput({ fullName: 'Ananya Sharma', phone: '+91 98765-43210' });
+    expect(valid.fullName).toBe('Ananya Sharma');
     expect(valid.phone).toBe('+919876543210');
 
     expect(() => validateProfileInput({ fullName: 'A', phone: '' })).toThrow(/full name/);
