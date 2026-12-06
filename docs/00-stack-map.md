@@ -1,6 +1,6 @@
 # Webzy Architecture & Stack Map (`docs/00-stack-map.md`)
 
-Generated during **Phase 0 (A1 Recon)** directly from the Webzy codebase on branch `ai/orchestrator/prod-readiness`. Every path, route, table, and status below was inspected from repository files.
+Updated post-Wave 4 (`ai/orchestrator/prod-readiness`). For the full **49-route Authorization Matrix** and scaling limits, see [ARCHITECTURE.md](./ARCHITECTURE.md) and [COST_MODEL.md](./COST_MODEL.md).
 
 ---
 
@@ -9,19 +9,19 @@ Generated during **Phase 0 (A1 Recon)** directly from the Webzy codebase on bran
 | Layer | Choice in Code | Version / Notes | Implementation Status |
 | :--- | :--- | :--- | :--- |
 | **Monorepo** | npm Workspaces | `apps/*`, `packages/*` (`webzy-monorepo`) | Active |
-| **Web Frontend & APIs** | Next.js 15 + React 19 + Tailwind CSS | `apps/web` (`@webzy/web`, port `3000`) | Built & running |
-| **Admin Console** | Next.js 15 + React 19 + Tailwind CSS | `apps/admin` (`@webzy/admin`, port `3001`, plus mirrored `/admin` route inside `apps/web`) | Built |
-| **Shared Logic** | TypeScript 5.7 | `packages/core` (`@webzy/core`) | Built (pricing, i18n, scamFilter, auth gate, logger, payment contracts) |
-| **Theme Engine** | React + typed manifests | `packages/themes` (`@webzy/themes`: 11 ready-made + 6 wedding suites = 17 themes) | Built |
-| **Jobs Package** | TypeScript contracts | `packages/jobs` (`@webzy/jobs`) | **Stub / Contract-only** (`DEBT-003`; live cron calls Postgres/lifecycle directly) |
-| **Database & Storage** | Supabase Postgres + Private Storage (`webzy-media`) | `@supabase/ssr` `^0.6.1`, `@supabase/supabase-js` `^2.49.1`, migrations `0000..0015` | Schema & code ready; requires live env verification |
-| **Authentication** | Supabase Auth (Email/Password, Magic Link, Admin TOTP MFA) | Server cookie sessions + `getAuthSessionState()` | Built (**No Google OAuth UI yet**; **No full account-delete API yet**) |
-| **Payments** | Pluggable `PaymentProvider` (`mock` default / `razorpay` target) | `MockPaymentProvider` works; `RazorpayPaymentProvider` throws `RAZORPAY_NOT_ENABLED_YET` on `createOrder`, `fetchPaymentStatus`, `refund` | **Mock active; Razorpay API & modal checkout incomplete** |
+| **Web Frontend & APIs** | Next.js 15 + React 19 + Tailwind CSS | `apps/web` (`@webzy/web`, port `3000`) | Built & verified |
+| **Admin Console** | Next.js 15 + React 19 + Tailwind CSS | `apps/admin` (`@webzy/admin`, port `3001`; duplicate `/admin` removed from `apps/web` per `DEC-005`) | Built & isolated |
+| **Shared Logic** | TypeScript 5.7 | `packages/core` (`@webzy/core`: pricing, payments, privacy, i18n, scamFilter, logger) | Built & tested |
+| **Theme Engine** | React + typed manifests | `packages/themes` (`@webzy/themes`: 11 ready-made + 6 wedding suites = 17 themes, 0 Unsplash URLs) | Built |
+| **Jobs Package** | TypeScript contracts | `packages/jobs` (`@webzy/jobs`) | Contract-only (`DEBT-003`; live cron calls Postgres/lifecycle directly) |
+| **Database & Storage** | Supabase Postgres + Private Storage (`webzy-media`) | `@supabase/ssr`, `@supabase/supabase-js`, migrations `0000..0016` (`12 MB` fair-use cap) | SQL verified; staging apply & restore pending |
+| **Authentication** | Supabase Auth (Email/Password, Magic Link, Google OAuth, Admin TOTP MFA) | Server cookie sessions + `getAuthSessionState()` + DPDP export/delete APIs | Built; Google OAuth provider toggle pending on staging |
+| **Payments** | Pluggable `PaymentProvider` (`mock` default / `RazorpayPaymentProvider` ready) | `MockPaymentProvider` active; `RazorpayPaymentProvider` REST + HMAC + Checkout modal built & unit-tested | Mock active; live `rzp_test_*` staging pending |
 | **Transactional Email** | Resend REST API wrapper (`infra/email/resend.ts`) | Idempotent receipts & admin alerts | Built; live domain SPF/DKIM/DMARC `UNVERIFIED` |
-| **Observability** | Structured JSON logs + Sentry Envelope helper | PII-scrubbed logger (`packages/core/src/logger.ts`) & `infra/sentry/monitor.ts` | Server DSN helper ready; client Sentry SDK/browser DSN `UNVERIFIED` |
-| **Bot & Origin Security** | Custom Origin + DB Rate Limit + Turnstile verify | `infra/security/requestGuard.ts` + `origin.ts` | Built; Turnstile widget/CSP domains `UNVERIFIED` |
-| **Hosting & Cron** | Vercel / Netlify + GitHub Actions | `vercel.json`, `infra/hosting/netlify.toml`, `.github/workflows/{ci,cron-watchdog,db-backup}.yml` | Configured across multiple targets; needs consolidation & live verification |
-| **Testing** | Vitest (`vitest run`) | 11 test files, 43 tests | Passing; **Zero Playwright E2E / Two-account live integration tests yet** |
+| **Observability** | Structured JSON logs + Sentry Envelope helper + `/api/client-error` | PII-scrubbed logger (`packages/core/src/logger.ts`) & `infra/sentry/monitor.ts` | Built; live `SENTRY_DSN` & UptimeRobot pending |
+| **Bot & Origin Security** | Same-Origin CSRF + DB Rate Limit + Turnstile widget & verifier | `infra/security/requestGuard.ts` + `TurnstileWidget.tsx` | Built; activates via Turnstile env keys |
+| **Hosting & Cron** | Vercel (`DEC-005`) + GitHub Actions | `vercel.json`, `.github/workflows/{ci,cron-watchdog,db-backup}.yml` | Consolidated on Vercel; live secrets pending |
+| **Testing** | Vitest + Playwright (`@playwright/test@1.65.1`) | 12 unit files + mobile `390x844` Slow-4G & unauth/CSRF E2E suites | Passing locally & wired in CI; 2-account staging creds pending |
 
 ---
 

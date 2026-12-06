@@ -1,0 +1,35 @@
+# Webzy Penetration Test & Security Audit (`docs/SECURITY_AUDIT.md`)
+
+> Playbook Phase 11 & Phase 18.4 deliverable — static & code-level audit across `apps/`, `packages/`, `infra/`, and `.github/` on branch `ai/orchestrator/prod-readiness`.
+
+## 1. Executive Summary of Findings & Fixes Applied
+
+| ID | Severity | Category | File & Line | Exploit Scenario (2 lines) | Status & Exact Fix |
+|---|---|---|---|---|---|
+| **SEC-C01** | **CRITICAL** | Broken Access Control / BaaS RPC Exposure (18.4) | [0003_phase3_backend_hardening.sql](file:///c:/Users/Harshal/Desktop/Webzy/infra/supabase/0003_phase3_backend_hardening.sql#L133-L381), [0004_phase4_payments_and_mock.sql](file:///c:/Users/Harshal/Desktop/Webzy/infra/supabase/0004_phase4_payments_and_mock.sql#L114-L134) | PostgreSQL grants `EXECUTE` on new functions to `PUBLIC` (`anon` + `authenticated`) by default. An attacker using only the browser's `NEXT_PUBLIC_SUPABASE_ANON_KEY` could call `POST /rest/v1/rpc/settle_order_payment_tx` (legacy 9-arg overload), `issue_invoice_for_order`, `claim_jobs`, `claim_anonymous_draft`, or `consume_rate_limit` directly to settle unpaid orders for `₹0`, mint invoices, or DoS rate limits. | **FIXED IN CODE (`0017`):** Created [0017_revoke_public_rpc_execute.sql](file:///c:/Users/Harshal/Desktop/Webzy/infra/supabase/0017_revoke_public_rpc_execute.sql) dropping the 9-arg overload and revoking `PUBLIC, anon, authenticated` execute grants across all 7 server-only `SECURITY DEFINER` RPCs + added [verify-rls-outside-in.mjs](file:///c:/Users/Harshal/Desktop/Webzy/infra/supabase/verify-rls-outside-in.mjs). **Must apply `0016` & `0017` to staging Supabase and run the probe.** |
+| **SEC-H01** | **HIGH** | AI Model Shutdown & Cost Abuse (9B / 11.10) | [apps/web/src/app/api/ai/draft/route.ts](file:///c:/Users/Harshal/Desktop/Webzy/apps/web/src/app/api/ai/draft/route.ts#L51-L62) | Route previously called shut-down `gemini-2.0-flash`, passed `GEMINI_API_KEY` in the URL query string (`?key=...`), and had no global daily cap across rotating IPs/accounts. | **FIXED IN CODE:** Upgraded to stable `gemini-3.5-flash-lite` (official Gemini docs), moved key to `x-goog-api-key` header, separated `systemInstruction` from `<recipient_name>` data with `sanitizeAiReceiverName`, added daily global circuit breaker (`AI_DRAFT_DAILY_GLOBAL_LIMIT=500`), and added 20-case safety test suite (`aiSafety.test.ts`). |
+| **SEC-M01** | **MEDIUM** | Dependencies (`next@15.1.6` nested `postcss`) | `apps/web/package.json`, `apps/admin/package.json` | Nested build-time `postcss` source-map advisory (`GHSA-qx2v-qp2m-jg93`) flagged by `npm audit --omit=dev`; remediation requires breaking major upgrade to `next@16.x`. | **TRACKED (`DEC-010`):** Does not parse untrusted user CSS at runtime; CI fails on `critical` and warns on `high` until planned Next.js 16 upgrade. |
+| **SEC-M02** | **MEDIUM** | Waitlist Bot Protection Consistency | [apps/web/src/app/api/waitlist/route.ts](file:///c:/Users/Harshal/Desktop/Webzy/apps/web/src/app/api/waitlist/route.ts#L19-L24) | `POST /api/waitlist` applies Same-Origin CSRF + `6/hr` rate limit + scam filter, but does not enforce Turnstile like `/api/requests` and `/api/takedown`. | **OPEN (Medium):** Acceptable during early launch due to `6/hr` IP rate limit + dedupe check; wire Turnstile if spam appears. |
+| **SEC-L01** | **LOW** | CSP `'unsafe-inline'` for Scripts/Styles | [apps/web/next.config.ts](file:///c:/Users/Harshal/Desktop/Webzy/apps/web/next.config.ts#L10-L11) | Next.js hydration and Tailwind inline styles still use `'unsafe-inline'` (while `'unsafe-eval'` is stripped in production and `dangerouslySetInnerHTML` count is `0`). | **ACCEPTED FOR LAUNCH:** Upgrade to per-request CSP nonces via middleware post-launch if required. |
+
+---
+
+## 2. Ten-Point Penetration Checklist Results
+
+1. **Exposed Secrets:** `PASS` — `git grep` across `apps/`, `packages/`, `infra/` confirms `0` `rzp_live_` keys, `0` hardcoded secrets, `0` `SUPABASE_SERVICE_ROLE_KEY` references in any frontend component, and CI secret scanning active in [.github/workflows/ci.yml](file:///c:/Users/Harshal/Desktop/Webzy/.github/workflows/ci.yml#L27-L35).
+2. **Broken Access Control / IDOR:** `PASS (CODE)` / `UNVERIFIED (LIVE 2-ACCOUNT)` — All 31 Postgres tables have `ENABLE ROW LEVEL SECURITY`; all 49 API routes enforce server-side auth/ownership (`docs/ARCHITECTURE.md` §4); `apps/admin` requires `role='admin'` + `aal2` MFA; `SEC-C01` fixed in `0017`. Live 2-account staging E2E + outside-in RLS probe pending staging credentials.
+3. **Injection & XSS:** `PASS` — Parameterized Supabase queries only; `0` `dangerouslySetInnerHTML` across `apps/` and `packages/`; scam/XSS text sanitization; AI prompt data delimited & tested against 10 hostile payloads.
+4. **Authentication:** `PASS (CODE)` — Managed Supabase Auth (`@supabase/ssr`), `HttpOnly` cookies, DB-backed rate limits (`rate_limits`), `elevate-local` hard-blocked outside `NODE_ENV=development` + `appEnv=local` + loopback host ([elevate-local/route.ts](file:///c:/Users/Harshal/Desktop/Webzy/apps/admin/src/app/api/elevate-local/route.ts#L9-L22)).
+5. **CSRF, CORS, Headers, Open Redirects:** `PASS` — `guardMutationRequest` enforces Same-Origin on mutations (verified by Playwright `403` cross-origin test); `sanitizeRedirectPath` tested in Vitest; HSTS, `nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, and `noindex` headers set in [next.config.ts](file:///c:/Users/Harshal/Desktop/Webzy/apps/web/next.config.ts#L39-L57).
+6. **File Uploads:** `PASS` — Magic-byte MIME verification (`detectImageMime`), EXIF GPS metadata stripped server-side, stored in private `webzy-media` bucket (15-min signed URLs), `12 MB` cumulative fair-use cap enforced in `/api/uploads`.
+7. **Payments & Webhooks:** `PASS (CODE / MOCK)` / `UNVERIFIED (LIVE SANDBOX)` — Server-only pricing in paise, raw-body HMAC-SHA256 webhook verification, idempotent order/event/refund keys, `ALLOW_MOCK_IN_PROD=false`.
+8. **Dependencies:** `PASS WITH TRACKED EXCEPTION (`DEC-010`)` — Lockfile committed, `npm ci` in CI, `npm audit --omit=dev --audit-level=critical` passes (`0` critical).
+9. **Data Protection (DPDP):** `PASS (CODE)` — PII-scrubbed logger (`packages/core/src/logger.ts`), `0` `console.log` in app runtime code, self-service JSON export (`GET /api/privacy/export`), photo purge, and full account erasure with anonymized tax ledger (`POST /api/privacy/delete-account`).
+10. **DoS & Cost Abuse:** `PASS` — Rate limiting across auth, drafts, uploads, PIN unlock (`site_pin_attempts`), AI drafts (5/draft + 10/hr/user + 500/day global circuit breaker), and `12 MB` storage cap.
+
+---
+
+## 3. Items Not Yet Verified (Require Live Staging)
+- Applying `0016` and `0017` to staging Supabase and running `node infra/supabase/verify-rls-outside-in.mjs`.
+- Running Playwright `auth-isolation.spec.ts` with live `E2E_USER_A_COOKIE`, `E2E_USER_B_COOKIE`, and `E2E_USER_A_SITE_ID`.
+- Running OWASP ZAP baseline scan and SecurityHeaders.com check against the deployed staging URL.
