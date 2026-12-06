@@ -298,7 +298,7 @@ export function computeOrderPricingPaise(params: {
 }
 
 /**
- * Evaluates whether a published site can be soft-deleted or restored within the 7-day DPDP grace window.
+ * Evaluates whether a published site can be soft-deleted or restored within the 30-day DPDP grace window (`SITE_DELETE_GRACE_DAYS`).
  */
 export function evaluateSiteDeletionAndRestore(input: {
   status: string;
@@ -350,7 +350,7 @@ export function evaluateSiteDeletionAndRestore(input: {
     return {
       canSoftDelete: false,
       canRestore: false,
-      reason: 'The 7-day restore window for this deleted site has expired.',
+      reason: `The ${SITE_DELETE_GRACE_DAYS}-day restore window for this deleted site has expired.`,
       isSoftDeleted: true,
       graceRemainingDays: 0,
     };
@@ -369,7 +369,7 @@ export function evaluateSiteDeletionAndRestore(input: {
   return {
     canSoftDelete: true,
     canRestore: false,
-    reason: 'Eligible for self-service deletion with a 7-day restore window.',
+    reason: `Eligible for self-service deletion with a ${SITE_DELETE_GRACE_DAYS}-day restore window.`,
     isSoftDeleted: false,
     graceRemainingDays: 0,
   };

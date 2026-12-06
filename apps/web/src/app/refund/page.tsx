@@ -40,7 +40,7 @@ export default function RefundPage() {
         <p>
           Spotted a spelling typo or date error after paying? Free self-service message and detail
           edits are included inside <strong>My Orders</strong> during the post-publish edit window,
-          and you may pause or soft-delete your link anytime (with a 7-day restore grace period).
+          and you may pause or soft-delete your link anytime (with a 30-day restore grace period).
           Refunds after publish—including on validity extensions or the one-time ₹500 Lifetime
           Hosting add-on—apply only for a verified platform defect, wrong theme delivery, or
           non-delivery.

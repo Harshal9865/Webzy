@@ -1023,16 +1023,16 @@ export function OrdersClient({ orders, webUrl, userEmail }: OrdersClientProps) {
                                   {isModeratedRemoved
                                     ? 'Deleted — Removed by safety moderation'
                                     : isGraceExpired
-                                      ? 'Deleted — 7-day recovery window expired'
+                                      ? 'Deleted — 30-day recovery window expired'
                                       : ord.deleteGraceUntil
                                         ? `Deleted — Recoverable until ${formatDateTimeIst(ord.deleteGraceUntil)} IST`
-                                        : 'Deleted — Recoverable for 7 days'}
+                                        : 'Deleted — Recoverable for 30 days'}
                                 </p>
                                 <p className="text-xs leading-relaxed text-slate-600">
                                   {isModeratedRemoved
                                     ? 'This website was removed for a policy violation and cannot be restored.'
                                     : isGraceExpired
-                                      ? 'The 7-day recovery period has ended. Photos and message data are scheduled for permanent erasure.'
+                                      ? 'The 30-day recovery period has ended. Photos and message data are scheduled for permanent erasure.'
                                       : 'Your link currently shows unavailable to visitors. Restore it anytime before the deadline above.'}
                                 </p>
                                 {restoreErrors[ord.id] ? (
@@ -1597,8 +1597,8 @@ export function OrdersClient({ orders, webUrl, userEmail }: OrdersClientProps) {
                     disagreement or change of plans.
                   </p>
                   <p>
-                    <strong className="text-slate-900">7-day safe recovery:</strong>{' '}
-                    Your card remains safely recoverable for <strong>7 days</strong> inside your{' '}
+                    <strong className="text-slate-900">30-day safe recovery:</strong>{' '}
+                    Your card remains safely recoverable for <strong>30 days</strong> inside your{' '}
                     <strong>Deleted</strong> items before photos and message data are permanently
                     erased under DPDP rules.
                   </p>

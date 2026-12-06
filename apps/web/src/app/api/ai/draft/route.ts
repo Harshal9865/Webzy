@@ -2,11 +2,13 @@ import crypto from 'node:crypto';
 import { NextResponse, type NextRequest } from 'next/server';
 import {
   type AiDraftTone,
+  buildSafeAiDraftPrompt,
   detectScamPatterns,
   getFallbackAiDraft,
   getWebzyPublicConfig,
   logEvent,
   parseLanguageCode,
+  sanitizeAiReceiverName,
   toCoreLanguageCode,
 } from '@webzy/core';
 import { getThemeById } from '@webzy/themes';
@@ -18,6 +20,14 @@ import { createSupabaseAdminClient } from '../../../../../../../infra/supabase/s
 
 const VALID_TONES = new Set<AiDraftTone>(['cute', 'emotional', 'funny', 'formal']);
 const MAX_AI_GENERATIONS_PER_DRAFT = 5;
+const GEMINI_MODEL_ID = 'gemini-3.5-flash-lite';
+const DEFAULT_GLOBAL_DAILY_AI_LIMIT = 500;
+
+function getGlobalDailyAiLimit(): number {
+  const raw = Number.parseInt(process.env.AI_DRAFT_DAILY_GLOBAL_LIMIT || '', 10);
+  if (Number.isFinite(raw) && raw >= 10 && raw <= 50000) return raw;
+  return DEFAULT_GLOBAL_DAILY_AI_LIMIT;
+}
 
 async function generateWithGemini(params: {
   occasion: string;
@@ -33,29 +43,20 @@ async function generateWithGemini(params: {
   const timeout = setTimeout(() => controller.abort(), 5500);
 
   try {
-    const langInstruction =
-      params.language === 'hi'
-        ? 'Write strictly in natural Hindi using Devanagari script.'
-        : params.language === 'en'
-          ? 'Write in warm, natural Indian English.'
-          : 'Write in warm, conversational Hinglish (Roman script).';
-
-    const prompt = [
-      `Write ONE short original ${params.occasion} greeting message in a ${params.tone} tone.`,
-      langInstruction,
-      `Recipient name: ${JSON.stringify(params.receiverName)}.`,
-      `Maximum ${params.maxLength} characters.`,
-      'Rules: Original prose only. NO Bollywood/film lyrics, NO movie dialogues, NO URLs, NO phone numbers, NO UPI IDs, NO hashtags, NO intro text.',
-    ].join(' ');
+    const { systemInstruction, userPrompt } = buildSafeAiDraftPrompt(params);
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL_ID}:generateContent`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
         body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 160 },
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+          generationConfig: { maxOutputTokens: 160 },
         }),
         signal: controller.signal,
       },
@@ -108,10 +109,7 @@ export async function POST(request: NextRequest) {
         ? (body.tone as AiDraftTone)
         : 'cute';
     const language = parseLanguageCode(typeof body.language === 'string' ? body.language : undefined);
-    const safeReceiver = (typeof body.receiverName === 'string' ? body.receiverName : '')
-      .replace(/[\r\n\t]/g, ' ')
-      .trim()
-      .slice(0, 40);
+    const safeReceiver = sanitizeAiReceiverName(body.receiverName);
     const maxLen =
       theme?.fields.find((f) => f.key === 'message')?.max ?? 280;
 
@@ -189,13 +187,32 @@ export async function POST(request: NextRequest) {
     }
 
     const coreLanguage = toCoreLanguageCode(language);
-    const geminiText = await generateWithGemini({
-      occasion,
-      tone,
-      language: coreLanguage,
-      receiverName: safeReceiver || 'Dost',
-      maxLength: maxLen,
-    });
+    let allowModelCall = true;
+    if (getSupabaseEnv().adminConfigured && process.env.GEMINI_API_KEY?.trim()) {
+      const utcDay = new Date().toISOString().slice(0, 10);
+      const dailyBudget = await consumeRateLimit({
+        key: `ai_draft_global_daily:${utcDay}`,
+        maxHits: getGlobalDailyAiLimit(),
+        windowSeconds: 86400,
+      });
+      if (!dailyBudget.allowed) {
+        allowModelCall = false;
+        logEvent('warn', 'web.ai_draft.daily_circuit_breaker_triggered', {
+          utcDay,
+          limit: getGlobalDailyAiLimit(),
+        });
+      }
+    }
+
+    const geminiText = allowModelCall
+      ? await generateWithGemini({
+          occasion,
+          tone,
+          language: coreLanguage,
+          receiverName: safeReceiver,
+          maxLength: maxLen,
+        })
+      : null;
 
     const message =
       geminiText ||
@@ -203,7 +220,7 @@ export async function POST(request: NextRequest) {
         occasion,
         tone,
         language: coreLanguage,
-        receiverName: safeReceiver || 'Dost',
+        receiverName: safeReceiver,
         maxLength: maxLen,
       });
 
@@ -211,6 +228,7 @@ export async function POST(request: NextRequest) {
       occasion,
       tone,
       language,
+      model: geminiText ? GEMINI_MODEL_ID : 'fallback',
       source: geminiText ? 'gemini' : 'fallback',
     });
 

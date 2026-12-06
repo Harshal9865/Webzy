@@ -127,10 +127,49 @@ const bebasNeue = Bebas_Neue({
   preload: false,
 });
 
+const siteMetadataUrl = (() => {
+  try {
+    return new URL(getWebzyPublicConfig().webUrl);
+  } catch {
+    return new URL('https://webzy.in');
+  }
+})();
+
 export const metadata: Metadata = {
-  title: 'Webzy — Mini websites for gifts, shops, portfolios & weddings',
+  metadataBase: siteMetadataUrl,
+  title: {
+    default: 'Webzy — Animated Wedding Invites & Celebration Links',
+    template: '%s | Webzy',
+  },
   description:
-    'Create instant mini websites for gifts, small shops, portfolios, weddings & life’s little moments. Customize in 2 mins and share as a link.',
+    'Create animated Indian wedding invitations and personalized celebration mini-websites in 3 minutes. Preview free and share on WhatsApp.',
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    url: '/',
+    siteName: 'Webzy',
+    title: 'Webzy — Animated Wedding Invites & Celebration Links',
+    description:
+      'Create animated Indian wedding invitations and personalized celebration mini-websites in 3 minutes. Preview free and share on WhatsApp.',
+    images: [
+      {
+        url: '/templates/pricing/weddings-art.jpg',
+        width: 1200,
+        height: 630,
+        alt: 'Webzy — Interactive Indian wedding invitations and celebration links',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Webzy — Animated Wedding Invites & Celebration Links',
+    description:
+      'Create animated Indian wedding invitations and personalized celebration mini-websites in 3 minutes.',
+    images: ['/templates/pricing/weddings-art.jpg'],
+  },
 };
 
 export default function RootLayout({
