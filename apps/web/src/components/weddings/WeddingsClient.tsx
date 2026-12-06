@@ -415,7 +415,7 @@ export function WeddingsClient({
   const comparisonRows: Array<{ label: string; ready: string; bespoke: string }> = [
     { label: 'Starting price', ready: `${basePriceLabel} one-time`, bespoke: 'From ₹1,999' },
     { label: 'Launch time', ready: 'Instant, about 5 minutes', bespoke: '15-min Meet, then hand-built' },
-    { label: 'Link hosting', ready: `7 days included · +${formatInrComma(lifetimeAddonPrice)} Lifetime`, bespoke: 'Scoped in quote · custom domain at actuals' },
+    { label: 'Link hosting', ready: `30 days included · +${formatInrComma(lifetimeAddonPrice)} Lifetime`, bespoke: 'Scoped in quote · custom domain at actuals' },
     { label: 'Languages', ready: '9 Indian languages included', bespoke: 'Custom regional script & motifs' },
     { label: 'Family links & RSVP', ready: 'Unlimited ?to= links + RSVP', bespoke: 'Unlimited ?to= links + bespoke modules' },
   ];
@@ -510,7 +510,7 @@ export function WeddingsClient({
 
             <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-semibold text-[#4C3A3F]">
               <li className="flex items-center gap-1.5">
-                <CheckMark /> 7 days hosting included
+                <CheckMark /> 30 days hosting included
               </li>
               <li className="flex items-center gap-1.5">
                 <CheckMark /> Unlimited ?to= family links

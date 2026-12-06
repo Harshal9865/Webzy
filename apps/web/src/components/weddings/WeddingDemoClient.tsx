@@ -250,7 +250,7 @@ export function WeddingDemoClient({ edition }: WeddingDemoClientProps) {
                 <p className="mt-2.5 text-xs leading-relaxed text-[#E4D6C4]/75">
                   Includes unlimited personalized WhatsApp family links,{' '}
                   {edition.tradition === 'christian' ? 'dietary & guest RSVP' : 'Veg & Jain RSVP'}{' '}
-                  tracking, and 24-hour free typo edits. Optional add-ons available at checkout.
+                  tracking, and 48-hour free typo edits. Optional add-ons available at checkout.
                 </p>
               </div>
 

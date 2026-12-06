@@ -415,7 +415,7 @@ export function PricingClient({ catalogPricing, capacity }: PricingClientProps) 
                 <CheckIcon /> Zero monthly renewals
               </li>
               <li className="flex items-center gap-1.5">
-                <CheckIcon /> Free 24h post-publish edits
+                <CheckIcon /> Free 48h post-publish edits
               </li>
             </ul>
           </div>
@@ -931,8 +931,8 @@ export function PricingClient({ catalogPricing, capacity }: PricingClientProps) 
                 a: 'Never. Every Ready-Made Occasion and Royal Wedding purchase is a single GST-inclusive payment via UPI or Card. You only pay again if you voluntarily choose to extend hosting.',
               },
               {
-                q: 'What happens after the included 7 days?',
-                a: 'Your page gracefully shows an archived message after 7 days unless you choose 14 Days (+₹9), 21 Days (+₹14), or Lifetime Hosting (+₹500 for Ready-Made sites) during checkout.',
+                q: 'What happens after the included hosting period?',
+                a: 'Celebration pages include 7 days (extendable to 14 Days +₹9, 21 Days +₹14, or Lifetime +₹500), and ₹499 Wedding Suites include 30 days (Lifetime +₹500 optional). After expiry, your page gracefully shows an archived message.',
               },
               {
                 q: 'Can I preview my personalized site before paying?',
