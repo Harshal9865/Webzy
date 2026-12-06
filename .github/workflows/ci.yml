@@ -46,6 +46,9 @@ jobs:
       - name: Verify additive-only SQL migrations
         run: npm run check:migrations
 
+      - name: Run automated hygiene & security gate (secrets, TODOs, CSP/XSS, logs)
+        run: npm run check:hygiene
+
       - name: Check formatting (advisory)
         run: |
           if ! npm run format:check; then

@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { getSiteCopy } from '@webzy/core';
 import { getThemeById, ThemeRenderer } from '@webzy/themes';
 import { useAuth } from '../auth/AuthProvider';
+import { TurnstileWidget } from '../security/TurnstileWidget';
 import { useLanguage } from '../shell/LanguageProvider';
 
 export interface StudioCapacityStatus {
@@ -318,6 +319,7 @@ export function StudioWaitlistClient({
   const [phone, setPhone] = useState('');
   const [city, setCity] = useState('');
   const [notes, setNotes] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{
     ok: boolean;
@@ -442,6 +444,7 @@ export function StudioWaitlistClient({
       city: city.trim(),
       category: activeSpecialty.dbCategory,
       notes: combinedNotes,
+      turnstileToken: turnstileToken || undefined,
     };
 
     try {
@@ -1089,6 +1092,8 @@ export function StudioWaitlistClient({
                 {errorMsg}
               </div>
             ) : null}
+
+            <TurnstileWidget onToken={setTurnstileToken} />
 
             <div className="flex flex-col gap-2.5 sm:flex-row sm:gap-3">
               <button

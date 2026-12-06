@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { detectScamPatterns, getWebzyPublicConfig, logEvent } from '@webzy/core';
 import { sendTransactionalEmail } from '../../../../../../infra/email/resend';
-import { guardMutationRequest } from '../../../../../../infra/security/requestGuard';
+import { guardMutationRequest, verifyTurnstileIfConfigured } from '../../../../../../infra/security/requestGuard';
 import { getCustomOrderCapacity } from '../../../../../../infra/supabase/capacity';
 import { getSupabaseEnv } from '../../../../../../infra/supabase/env';
 import { createSupabaseAdminClient } from '../../../../../../infra/supabase/server';
@@ -35,7 +35,16 @@ export async function POST(request: NextRequest) {
       businessName?: string;
       city?: string;
       notes?: string;
+      turnstileToken?: string;
     };
+
+    const turnstileOk = await verifyTurnstileIfConfigured(request, body.turnstileToken);
+    if (!turnstileOk) {
+      return NextResponse.json(
+        { error: 'Please complete the bot verification check and try again.' },
+        { status: 400 },
+      );
+    }
 
     const name = (body.name || '').trim().slice(0, 100);
     const email = (body.email || '').trim().toLowerCase().slice(0, 120);

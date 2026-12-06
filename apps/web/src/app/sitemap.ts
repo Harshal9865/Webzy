@@ -30,12 +30,23 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority,
   }));
 
-  const themeRoutes = getActiveThemes({ includeMaanJao: cfg.flags.maanJaoTheme }).map((theme) => ({
+  const activeThemes = getActiveThemes({ includeMaanJao: cfg.flags.maanJaoTheme });
+
+  const themeRoutes = activeThemes.map((theme) => ({
     url: `${baseUrl}/themes/${theme.id}`,
     lastModified: now,
     changeFrequency: 'weekly' as const,
     priority: 0.8,
   }));
 
-  return [...staticRoutes, ...themeRoutes];
+  const weddingRoutes = activeThemes
+    .filter((theme) => theme.occasion === 'wedding')
+    .map((theme) => ({
+      url: `${baseUrl}/weddings/${theme.id}`,
+      lastModified: now,
+      changeFrequency: 'weekly' as const,
+      priority: 0.9,
+    }));
+
+  return [...staticRoutes, ...weddingRoutes, ...themeRoutes];
 }
