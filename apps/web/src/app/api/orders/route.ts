@@ -8,6 +8,8 @@ import {
   isValidityAddonId,
   logEvent,
   parseLanguageCode,
+  resolveThemeBaseValidityDays,
+  VALIDITY_TARGET_DAYS,
   validateCheckoutConsent,
   validateProfileInput,
   WebzyError,
@@ -216,8 +218,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const baseValidityDays = resolveThemeBaseValidityDays(theme.occasion, cfg.defaultValidityDays);
     const allowedAddons: AddonId[] = expandThemeAddons(theme.price.addons).filter(
-      (id) => id !== 'extend' && (cfg.flags.pinLock || id !== 'pin'),
+      (id) =>
+        id !== 'extend' &&
+        (cfg.flags.pinLock || id !== 'pin') &&
+        (!isValidityAddonId(id) || id === 'lifetime' || VALIDITY_TARGET_DAYS[id] > baseValidityDays),
     );
     const allowedAddonSet = new Set<string>(allowedAddons);
     const normalizedAddons: AddonId[] = [];
@@ -245,7 +251,6 @@ export async function POST(request: NextRequest) {
     }
 
     // Server-computed pricing ONLY (ignores any price passed by browser - Section 10)
-    const baseValidityDays = cfg.defaultValidityDays;
     const pricing = computeOrderPricingPaise({
       basePriceInr: theme.price.base,
       allowedAddons,

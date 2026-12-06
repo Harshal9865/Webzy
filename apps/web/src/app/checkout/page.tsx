@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import Link from 'next/link';
-import { getWebzyPublicConfig, parseLanguageCode } from '@webzy/core';
+import { getWebzyPublicConfig, parseLanguageCode, resolveThemeBaseValidityDays } from '@webzy/core';
 import { getThemeById } from '@webzy/themes';
 import { getAuthSessionState } from '../../../../../infra/supabase/auth';
 import { getSupabaseEnv } from '../../../../../infra/supabase/env';
@@ -143,7 +143,7 @@ export default async function CheckoutPage({
     );
   }
 
-  const baseValidityDays = config.defaultValidityDays;
+  const baseValidityDays = resolveThemeBaseValidityDays(theme.occasion, config.defaultValidityDays);
 
   return (
     <CheckoutClient

@@ -298,7 +298,7 @@ const EN_SITE: SiteCopy = {
           '1-tap WhatsApp link & QR code',
           'Interactive animations & personal photos',
           'Receiver opens with zero app or login',
-          'Free 24-hour edit window after purchase',
+          'Free 48-hour edit window after purchase',
         ],
         ctaLabel: 'Browse All Occasions →',
       },
@@ -308,13 +308,13 @@ const EN_SITE: SiteCopy = {
         subtitle:
           'Six Hindu and Christian wedding editions with animated palace or cathedral doors, ceremony schedules, maps, and RSVPs.',
         baseNote: 'Complete 6-edition wedding suite · Ready-made Lifetime Hosting eligible',
-        validity: '7 days hosting included',
+        validity: '30 days hosting included',
         features: [
           'Parting palace & cathedral doors with wax-seal covers',
           'Custom art for phone, tablet & laptop screens',
           'Unlimited personalized family ?to= WhatsApp links',
           'Up to 6 uploaded couple & family photos',
-          'Free 24-hour edit window after publishing',
+          'Free 48-hour edit window after publishing',
         ],
         ctaLabel: 'Explore Wedding Collection →',
       },
@@ -744,7 +744,7 @@ export const SITE_COPY: Record<LanguageCode, SiteCopy> = {
           subtitle: 'जन्मदिन, प्यार, परिवार और त्योहारों के लिए आसान इंटरैक्टिव कार्ड्स।',
           baseNote: 'अवसर कार्ड ₹29 से शुरू (उदाहरण ₹49)',
           validity: '7 दिन होस्टिंग शामिल',
-          features: ['3 मिनट में तैयार', '1-टैप WhatsApp लिंक और QR कोड', 'सुंदर एनीमेशन और फ़ोटो', 'बिना ऐप या लॉगिन के खुलेगा', 'पब्लिश के बाद 24 घंटे फ्री एडिट'],
+          features: ['3 मिनट में तैयार', '1-टैप WhatsApp लिंक और QR कोड', 'सुंदर एनीमेशन और फ़ोटो', 'बिना ऐप या लॉगिन के खुलेगा', 'पब्लिश के बाद 48 घंटे फ्री एडिट'],
           ctaLabel: 'सभी अवसर देखें →',
         },
         semi_custom: {
@@ -752,8 +752,8 @@ export const SITE_COPY: Record<LanguageCode, SiteCopy> = {
           title: 'विवाह निमंत्रण वेबसाइट',
           subtitle: 'हिंदू और क्रिश्चियन विवाह के लिए 6 विशेष थीम, कार्यक्रम, मैप और RSVP के साथ।',
           baseNote: 'सभी 6 couture विवाह वेबसाइट थीम ₹499 से शुरू',
-          validity: '7 दिन होस्टिंग शामिल',
-          features: ['खुलते महल के द्वार और मोम की मुहर', 'फ़ोन, टैबलेट और लैपटॉप के लिए विशेष कला', 'हर परिवार के नाम का अलग WhatsApp लिंक', '6 फ़ोटो अपलोड की सुविधा', 'पब्लिश के बाद 24 घंटे फ्री एडिट'],
+          validity: '30 दिन होस्टिंग शामिल',
+          features: ['खुलते महल के द्वार और मोम की मुहर', 'फ़ोन, टैबलेट और लैपटॉप के लिए विशेष कला', 'हर परिवार के नाम का अलग WhatsApp लिंक', '6 फ़ोटो अपलोड की सुविधा', 'पब्लिश के बाद 48 घंटे फ्री एडिट'],
           ctaLabel: 'विवाह संग्रह देखें →',
         },
         studio_bespoke: {
@@ -965,7 +965,7 @@ export const SITE_COPY: Record<LanguageCode, SiteCopy> = {
       subtitle: 'Ek baar ka GST-inclusive payment, koi monthly fee nahi. Niche kisi bhi plan par tap karke total dekho.',
       tiers: {
         ready_made: { validity: '7 din hosting shamil' },
-        semi_custom: { validity: '7 din hosting shamil' },
+        semi_custom: { validity: '30 din hosting shamil' },
         studio_bespoke: {
           title: 'Custom Made Websites',
           validity: 'Custom build · .in / .com domain actuals par',
@@ -1094,7 +1094,7 @@ export const SITE_COPY: Record<LanguageCode, SiteCopy> = {
           subtitle: 'જન્મદિવસ, પ્રેમ, પરિવાર અને તહેવારો માટે સરળ ઇન્ટરેક્ટિવ કાર્ડ.',
           baseNote: 'પ્રસંગ કાર્ડ ₹29 થી શરૂ (ઉદાહરણ ₹49)',
           validity: '7 દિવસ હોસ્ટિંગ સામેલ',
-          features: ['3 મિનિટમાં તૈયાર', '1-ટૅપ WhatsApp લિંક અને QR કોડ', 'સુંદર એનિમેશન અને ફોટા', 'કોઈ એપ કે લોગિન વગર ખુલે', 'પબ્લિશ પછી 24 કલાક ફ્રી સુધારો'],
+          features: ['3 મિનિટમાં તૈયાર', '1-ટૅપ WhatsApp લિંક અને QR કોડ', 'સુંદર એનિમેશન અને ફોટા', 'કોઈ એપ કે લોગિન વગર ખુલે', 'પબ્લિશ પછી 48 કલાક ફ્રી સુધારો'],
           ctaLabel: 'બધા પ્રસંગો જુઓ →',
         },
         semi_custom: {
@@ -1102,8 +1102,8 @@ export const SITE_COPY: Record<LanguageCode, SiteCopy> = {
           title: 'હિંદુ લગ્ન કંકોત્રી',
           subtitle: 'મહેલના દરવાજા અને મીણની મહોર સાથે સંપૂર્ણ લગ્ન વેબસાઇટ, કાર્યક્રમો અને RSVP.',
           baseNote: 'સંપૂર્ણ સ્વર્ણ વાટિકા અથવા સિંદૂરા મહેલ લગ્ન વેબસાઇટ',
-          validity: '7 દિવસ હોસ્ટિંગ સામેલ',
-          features: ['ખુલતા મહેલના દરવાજા અને મીણની મહોર', 'ફોન, ટેબ્લેટ અને લેપટોપ માટે ખાસ કલા', 'દરેક પરિવાર માટે અલગ WhatsApp લિંક', '6 ફોટા અપલોડ કરવાની સુવિધા', 'પબ્લિશ પછી 24 કલાક ફ્રી સુધારો'],
+          validity: '30 દિવસ હોસ્ટિંગ સામેલ',
+          features: ['ખુલતા મહેલના દરવાજા અને મીણની મહોર', 'ફોન, ટેબ્લેટ અને લેપટોપ માટે ખાસ કલા', 'દરેક પરિવાર માટે અલગ WhatsApp લિંક', '6 ફોટા અપલોડ કરવાની સુવિધા', 'પબ્લિશ પછી 48 કલાક ફ્રી સુધારો'],
           ctaLabel: 'લગ્ન કલેક્શન જુઓ →',
         },
         studio_bespoke: {
@@ -1244,7 +1244,7 @@ export const SITE_COPY: Record<LanguageCode, SiteCopy> = {
           subtitle: 'वाढदिवस, प्रेम, कुटुंब आणि सणांसाठी सोपे डिजिटल कार्ड्स.',
           baseNote: 'प्रसंग कार्ड ₹29 पासून सुरू (उदाहरण ₹49)',
           validity: '7 दिवस होस्टिंग समाविष्ट',
-          features: ['3 मिनिटांत तयार', '1-टॅप WhatsApp लिंक व QR कोड', 'सुंदर अ‍ॅनिमेशन व फोटो', 'ॲप किंवा लॉगिनशिवाय उघडते', 'पब्लिश नंतर 24 तास मोफत सुधारणा'],
+          features: ['3 मिनिटांत तयार', '1-टॅप WhatsApp लिंक व QR कोड', 'सुंदर अ‍ॅनिमेशन व फोटो', 'ॲप किंवा लॉगिनशिवाय उघडते', 'पब्लिश नंतर 48 तास मोफत सुधारणा'],
           ctaLabel: 'सर्व प्रसंग पहा →',
         },
         semi_custom: {
@@ -1252,8 +1252,8 @@ export const SITE_COPY: Record<LanguageCode, SiteCopy> = {
           title: 'हिंदू लग्नपत्रिका वेबसाइट',
           subtitle: 'राजवाड्याचे दरवाजे आणि मेणाच्या मुद्रेसह संपूर्ण लग्न वेबसाइट, कार्यक्रम व RSVP.',
           baseNote: 'संपूर्ण स्वर्ण वाटिका किंवा सिंदूरा महल लग्नपत्रिका',
-          validity: '7 दिवस होस्टिंग समाविष्ट',
-          features: ['उघडणारे दरवाजे व शाही मुद्रा', 'फोन, टॅबलेट व लॅपटॉपसाठी खास कला', 'प्रत्येक कुटुंबासाठी वेगळी WhatsApp लिंक', '6 फोटो अपलोड करण्याची सोय', 'पब्लिश नंतर 24 तास मोफत सुधारणा'],
+          validity: '30 दिवस होस्टिंग समाविष्ट',
+          features: ['उघडणारे दरवाजे व शाही मुद्रा', 'फोन, टॅबलेट व लॅपटॉपसाठी खास कला', 'प्रत्येक कुटुंबासाठी वेगळी WhatsApp लिंक', '6 फोटो अपलोड करण्याची सोय', 'पब्लिश नंतर 48 तास मोफत सुधारणा'],
           ctaLabel: 'लग्नपत्रिका संग्रह पहा →',
         },
         studio_bespoke: {

@@ -27,7 +27,20 @@ export const VALIDITY_TARGET_DAYS: Record<ValidityAddonId, number> = {
 };
 
 export const SITE_DELETE_GRACE_DAYS = 30;
+export const WEDDING_DEFAULT_VALIDITY_DAYS = 30;
 export const LIFETIME_FAIR_USE_STORAGE_BYTES = 12 * 1024 * 1024; // 12 MB ceiling per celebration/wedding site
+
+/**
+ * Resolves the included base hosting validity for a theme.
+ * Wedding suites (₹499) include 30 days by default so invites never expire before the ceremony (`DEC-015`).
+ */
+export function resolveThemeBaseValidityDays(occasion: string, defaultValidityDays: number): number {
+  const safeDefault = Number.isFinite(defaultValidityDays) && defaultValidityDays > 0 ? Math.floor(defaultValidityDays) : 7;
+  if (occasion === 'wedding') {
+    return Math.max(safeDefault, WEDDING_DEFAULT_VALIDITY_DAYS);
+  }
+  return safeDefault;
+}
 
 export function isValidityAddonId(id: string): id is ValidityAddonId {
   return id === 'extend_14d' || id === 'extend_21d' || id === 'lifetime' || id === 'extend';
@@ -159,16 +172,16 @@ export const BUSINESS_PRICE_TIERS: PriceTierInfo[] = [
     id: 'semi_custom',
     rangeLabel: '₹499',
     compareRangeLabel: '₹1,499',
-    validityDays: 7,
+    validityDays: 30,
     title: {
       en: 'Ready-made Weddings',
       hinglish: 'Ready-made Weddings',
       hi: 'रेडी-मेड वेडिंग कार्ड',
     },
     summary: {
-      en: 'Royal interactive wedding invitations with guest RSVPs; Lifetime Hosting optional (+₹500).',
-      hinglish: 'Royal wedding invite + guest RSVP; Lifetime Hosting (+₹500) optional.',
-      hi: 'शाही डिजिटल विवाह निमंत्रण व गेस्ट RSVP; लाइफटाइम होस्टिंग (+₹500) वैकल्पिक।',
+      en: '30-day hosting included; royal interactive wedding invitations with guest RSVPs & optional Lifetime (+₹500).',
+      hinglish: '30 din hosting shamil; royal wedding invite + guest RSVP & optional Lifetime (+₹500).',
+      hi: '30 दिन की होस्टिंग शामिल; शाही डिजिटल विवाह निमंत्रण व गेस्ट RSVP, लाइफटाइम (+₹500) वैकल्पिक।',
     },
   },
   {

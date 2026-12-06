@@ -8,7 +8,9 @@ import {
   getStorefrontCopy,
   LIFETIME_FAIR_USE_STORAGE_BYTES,
   parseLanguageCode,
+  resolveThemeBaseValidityDays,
   STOREFRONT_VALIDITY_ADDON_IDS,
+  WEDDING_DEFAULT_VALIDITY_DAYS,
 } from '../index';
 
 describe('@webzy/core Phase 1 & Phase 4 pricing + order state machine', () => {
@@ -158,5 +160,22 @@ describe('@webzy/core Phase 1 & Phase 4 pricing + order state machine', () => {
     expect(lifetime.validAddonIds).toEqual(['lifetime']);
     expect(lifetime.addonsPaise).toBe(50000);
     expect(LIFETIME_FAIR_USE_STORAGE_BYTES).toBe(12 * 1024 * 1024);
+  });
+
+  it('includes 30 days default validity for ₹499 Wedding Suites (DEC-015)', () => {
+    expect(WEDDING_DEFAULT_VALIDITY_DAYS).toBe(30);
+    expect(resolveThemeBaseValidityDays('wedding', 7)).toBe(30);
+    expect(resolveThemeBaseValidityDays('birthday', 7)).toBe(7);
+
+    const weddingOrder = computeOrderPricingPaise({
+      basePriceInr: 499,
+      allowedAddons: ['pin', 'lifetime'],
+      selectedAddons: [],
+      defaultValidityDays: resolveThemeBaseValidityDays('wedding', 7),
+      productType: 'ready_made',
+    });
+    expect(weddingOrder.validityDays).toBe(30);
+    expect(weddingOrder.isLifetime).toBe(false);
+    expect(weddingOrder.totalPaise).toBe(49900);
   });
 });

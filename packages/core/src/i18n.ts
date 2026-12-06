@@ -156,7 +156,7 @@ const EN_COPY: StorefrontCopy = {
     },
     {
       q: 'How long does my page stay online?',
-      a: '7 days included, extendable to 14 days (+₹9), 21 days (+₹14), or ₹500 Lifetime Hosting (ready-made product sites only).',
+      a: '7 days included on celebration pages (extendable to 14d +₹9, 21d +₹14, or Lifetime +₹500), and 30 days included on all ₹499 Wedding Suites (Lifetime +₹500 optional).',
     },
   ],
   footer: {
@@ -237,11 +237,11 @@ const HINGLISH_COPY: StorefrontCopy = {
     },
     {
       q: 'Agar galti se naam ya photo mein typo ho jaaye?',
-      a: 'Publish hone ke 24 ghante ke andar aap bina kisi extra charge ke edit kar sakte hain.',
+      a: 'Publish hone ke 48 ghante ke andar aap bina kisi extra charge ke edit kar sakte hain.',
     },
     {
       q: 'Mera link kitne din tak live rahega?',
-      a: 'Sabhi ready-made celebration aur wedding pages mein 7 din shamil hain — ise aap 14 din (+₹9), 21 din (+₹14), ya ₹500 Lifetime Hosting (sirf ready-made product sites ke liye) tak badha sakte hain.',
+      a: 'Ready-made celebration pages mein 7 din shamil hain (14d +₹9, 21d +₹14, ya ₹500 Lifetime), aur sabhi ₹499 Wedding Suites mein 30 din hosting shamil hai (₹500 Lifetime optional).',
     },
   ],
   footer: {
@@ -322,11 +322,11 @@ const HI_COPY: StorefrontCopy = {
     },
     {
       q: 'अगर नाम या फोटो में कोई गलती रह जाए तो?',
-      a: 'लिंक पब्लिश होने के 24 घंटे के भीतर आप बिना अतिरिक्त शुल्क के सुधार कर सकते हैं।',
+      a: 'लिंक पब्लिश होने के 48 घंटे के भीतर आप बिना अतिरिक्त शुल्क के सुधार कर सकते हैं।',
     },
     {
       q: 'लिंक कितने दिनों तक सक्रिय रहेगा?',
-      a: 'सभी रेडी-मेड सेलिब्रेशन और विवाह पेजों में 7 दिन शामिल हैं, जिन्हें 14 दिन (+₹9), 21 दिन (+₹14), या ₹500 लाइफटाइम होस्टिंग (केवल रेडी-मेड प्रोडक्ट साइट्स के लिए) तक बढ़ाया जा सकता है।',
+      a: 'रेडी-मेड सेलिब्रेशन पेजों में 7 दिन शामिल हैं (14 दिन +₹9, 21 दिन +₹14, या ₹500 लाइफटाइम), और सभी ₹499 विवाह पेजों में 30 दिन की होस्टिंग शामिल है (₹500 लाइफटाइम वैकल्पिक)।',
     },
   ],
   footer: {

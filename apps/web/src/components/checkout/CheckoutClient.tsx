@@ -205,12 +205,16 @@ export function CheckoutClient({
   const visibleValidityAddons = useMemo(() => {
     const allowedSet = new Set(expandedAllowedAddons);
     const list: Array<StorefrontValidityAddonId | ValidityAddonId> =
-      STOREFRONT_VALIDITY_ADDON_IDS.filter((id) => allowedSet.has(id));
+      STOREFRONT_VALIDITY_ADDON_IDS.filter(
+        (id) =>
+          allowedSet.has(id) &&
+          (id === 'lifetime' || VALIDITY_TARGET_DAYS[id] > defaultValidityDays),
+      );
     if (selectedValidityAddon === 'extend' && allowedSet.has('extend')) {
       list.push('extend');
     }
     return list;
-  }, [expandedAllowedAddons, selectedValidityAddon]);
+  }, [expandedAllowedAddons, selectedValidityAddon, defaultValidityDays]);
 
   // Pre-select any add-ons the user toggled on the /pricing page
   useEffect(() => {

@@ -182,7 +182,7 @@ export function PreviewClient({
           <div className="mt-6 rounded-2xl border border-webzy-ink/[0.07] bg-webzy-surface/40 p-4 text-xs text-webzy-ink/75">
             Price (GST-inclusive): <strong>{formatInr(theme.price.base)}</strong> ·{' '}
             {isWedding
-              ? '7-day live wedding link with unlimited family links (Lifetime upgrade available at checkout).'
+              ? '30-day live wedding link with unlimited family links (Lifetime upgrade available at checkout).'
               : 'Instant shareable link after payment.'}
           </div>
         </aside>
